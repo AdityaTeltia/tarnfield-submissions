@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Archivo } from 'next/font/google';
 import Link from 'next/link';
 import { ROLE_NAME } from '@/domain/authority';
+import { Nav } from '@/ui/Nav';
 import { leaveSeat } from './actions';
 import { currentUser } from './session';
 import './globals.css';
@@ -17,7 +18,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         {user && (
           <header className="top">
             <Link href="/" className="brand">Tarnfield</Link>
-            <nav><Link href="/">Submissions</Link><Link href="/records">Records</Link><Link href="/guide">Appetite guide</Link><Link href="/policy-system">Policy system</Link><Link href="/accuracy">Accuracy</Link></nav>
+            <Nav />
             <form action={leaveSeat} className="who"><span><b>{user.name}</b> {ROLE_NAME[user.role]}</span><button className="link">Change person</button></form>
           </header>
         )}

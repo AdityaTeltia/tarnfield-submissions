@@ -20,7 +20,7 @@ import { requireUser } from '../../../session';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Record' };
 
-type PreparedEvent = { recommendation: { action: string }; changes?: { what: string; was: string; now: string }[]; factsFound: number; rejected: number; agents: { step: string; key: string; model: string; version: string }[] };
+type PreparedEvent = { recommendation: { action: string }; changes?: { what: string; was: string; now: string }[]; factsFound: number; rejected: number; readOn?: string; agents: { step: string; key: string; model: string; version: string }[] };
 const DID = { quote: 'decided to quote', decline: 'declined', refer: 'referred' } as const;
 const REC: Record<string, string> = { quote: 'Quote', decline: 'Decline', refer: 'Refer', ask_broker: 'Ask the broker before deciding' };
 const lower = (s: string) => s.toLowerCase();
@@ -81,7 +81,7 @@ const unread = (e: EventRow) => { const bad = (e.payload.documents as { name: st
 function say(e: EventRow, users: User[]): string {
   switch (e.type) {
     case 'received': { const n = (e.payload.documents as unknown[]).length - 1, x = e.payload as { addedBy?: unknown; from: string; address: string }, files = `${n} attachment${n === 1 ? '' : 's'}`; return `${x.addedBy ? `Added this submission from ${x.from} (${x.address}), with ${files}.` : `Sent the submission with ${files}.`}${unread(e)}`; }
-    case 'prepared': { const p = e.payload as PreparedEvent; return `Read the file and found ${p.factsFound} facts. ${p.rejected ? `${p.rejected} statement${p.rejected > 1 ? 's were' : ' was'} dropped because the words could not be found. ` : ''}${p.changes?.length ? `Changed: ${p.changes.map((c) => `${c.what}, ${c.was} to ${c.now}`).join('; ')}. ` : ''}Recommended: ${lower(REC[p.recommendation.action])}.`; }
+    case 'prepared': { const p = e.payload as PreparedEvent; return `Read the file and found ${p.factsFound} facts. ${p.rejected ? `${p.rejected} statement${p.rejected > 1 ? 's were' : ' was'} dropped because the words could not be found. ` : ''}${p.changes?.length ? `Changed: ${p.changes.map((c) => `${c.what}, ${c.was} to ${c.now}`).join('; ')}. ` : ''}Recommended: ${lower(REC[p.recommendation.action])}.${p.readOn ? ` They read it on ${when(p.readOn)}, and a reset of the demo put that reading back.` : ''}`; }
     case 'decision': { const x = e.payload as Decision; return `${x.outcome === 'refer' ? `Referred to the ${lower(ROLE_NAME[x.referredTo!])}` : x.outcome === 'quote' ? 'Decided to quote' : 'Declined'}. “${x.reason}”`; }
     case 'reopened': return `Reopened the file. “${e.payload.reason as string}”`;
     case 'settled': { const x = e.payload as { picks: { subject: string; label: string; value: string; instead: string[] }[]; reason: string }; return `${x.picks.map((p) => `Settled ${p.subject ? `${p.subject}, ` : ''}${lower(p.label)} as ${p.value}, not ${p.instead.join(' or ')}`).join('. ')}. “${x.reason}”`; }

@@ -46,7 +46,10 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
   const [view, setView] = useState('Account');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
-  const show = (e: Evidence[]) => { if (!e.length) return; setMarks(e); setDocId(e[0].docId); };
+  // On a phone the documents are below the file, so the screen goes there, and the way back leads to the same spot.
+  const papers = useRef<HTMLDivElement>(null), left = useRef(0);
+  const visit = (doc: string) => { setDocId(doc); if (matchMedia('(max-width: 960px)').matches) { left.current = scrollY; papers.current?.scrollIntoView(); } };
+  const show = (e: Evidence[]) => { if (!e.length) return; setMarks(e); visit(e[0].docId); };
   const toggle = (k: string) => setPicked((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
   const [sides, setSides] = useState<Record<string, string>>({});
   const done = s.status === 'decided';
@@ -83,7 +86,7 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
               <ul>{p.openPoints.map((o) => { const torn = o.kind === 'conflict' && o.factKeys.length === 1 ? disputes.find((f) => f.key === o.factKeys[0]) : undefined; return (
                 <li key={o.id} className={o.kind} tabIndex={-1}>
                   {outcome && <input type="checkbox" aria-label={`This drove the decision: ${o.title}`} checked={picked.includes(o.id)} onChange={() => toggle(o.id)} />}
-                  <div><b>{o.title}</b>{o.why && <p>{o.why}</p>}{torn ? <Sides fact={torn} docs={docs} show={show} picked={sides[torn.key]} onPick={canSettle ? (n) => setSides((x) => ({ ...x, [torn.key]: n })) : undefined} /> : o.evidence.length > 0 && <button className="link" onClick={() => show(o.evidence)}>{o.evidence.length > 1 ? 'Show the words' : 'Show where'}</button>}{o.docId && <button className="link" onClick={() => setDocId(o.docId!)}>Go to the document</button>}</div>
+                  <div><b>{o.title}</b>{o.why && <p>{o.why}</p>}{torn ? <Sides fact={torn} docs={docs} show={show} picked={sides[torn.key]} onPick={canSettle ? (n) => setSides((x) => ({ ...x, [torn.key]: n })) : undefined} /> : o.evidence.length > 0 && <button className="link" onClick={() => show(o.evidence)}>{o.evidence.length > 1 ? 'Show the words' : 'Show where'}</button>}{o.docId && <button className="link" onClick={() => visit(o.docId!)}>Go to the document</button>}</div>
                 </li>); })}</ul>
             </section>
             <section className="facts">
@@ -105,7 +108,7 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
           </>
         )}
       </div>
-      <DocView docs={docs} docId={docId} onDoc={(d) => { setDocId(d); }} marks={marks} kinds={p?.docKinds} />
+      <DocView back={() => scrollTo(0, left.current)} boxRef={papers} docs={docs} docId={docId} onDoc={(d) => { setDocId(d); }} marks={marks} kinds={p?.docKinds} />
     </main>
   );
 }

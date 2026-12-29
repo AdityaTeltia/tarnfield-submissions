@@ -81,7 +81,7 @@ export async function executeRun(runId: string) {
     await sql.begin(async (tx) => {
       const [s] = await tx`select version from submissions where id = ${submissionId} for update`;
       const [still] = await tx`select status from runs where id = ${runId}`;
-      if (still.status !== 'running') return; // Someone gave up on it and worked the file by hand.
+      if (still?.status !== 'running') return; // Someone worked the file by hand meanwhile, or the demo was reset.
       await tx`update runs set status = 'done', result = ${tx.json(prepared as never)}, finished_at = now() where id = ${runId}`;
       // If the file changed while the agents were reading, this result is kept but does not make the file ready.
       if (s.version !== run.submission_version) return;

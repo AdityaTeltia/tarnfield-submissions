@@ -15,15 +15,41 @@ import { setOffline } from '@/domain/policy-stand-in';
 import { randomRecord } from '@/domain/record';
 import { settle } from '@/domain/settle';
 import { decide, Refused, reopen } from '@/domain/decide';
-import { requireUser, signIn, signOut } from './session';
+import { isTouched, resetDemo, touched, touchedText, freshen } from '@/domain/demo-reset';
+import { mayEnter } from '@/domain/test-account';
+import { currentUser, isIn, leave, letIn, requireUser, takeSeat } from './session';
+
+export async function enterAction(_: { error: string; email: string }, form: FormData): Promise<{ error: string; email: string }> {
+  const email = String(form.get('email') ?? '').slice(0, 200);
+  if (!mayEnter(email, String(form.get('password') ?? '').slice(0, 200))) {
+    await new Promise((ok) => setTimeout(ok, 600)); // Makes guessing slow.
+    return { error: 'That email and password do not match the test account.', email };
+  }
+  await letIn(); await freshen();
+  redirect('/sign-in');
+}
 
 export async function chooseSeat(form: FormData) {
+  if (!(await isIn())) redirect('/sign-in');
   const user = await getUser(String(form.get('user')));
   if (!user) redirect('/sign-in');
-  await signIn(user.id);
+  await freshen(); await takeSeat(user.id);
   redirect(user.role === 'compliance' ? '/records' : '/');
 }
-export async function leaveSeat() { await signOut(); redirect('/sign-in'); }
+export async function leaveSeat() { await leave(false); redirect('/sign-in'); }
+export async function signOut() { await leave(true); redirect('/sign-in'); }
+
+/** Demonstration only. `seen` is what the person was told they would lose, so work done meanwhile is not removed behind their back. */
+export async function resetAction(seen: string): Promise<{ error: string } | { ok: true }> {
+  if (!(await isIn())) return { error: 'Sign in first.' };
+  try {
+    const now = await touched();
+    if (touchedText(now) !== seen) { revalidatePath('/sign-in'); return { error: isTouched(now) ? `Someone has worked here since you opened this. It would now remove ${touchedText(now)}. Reset again if that is all right.` : 'The samples were already put back.' }; }
+    await resetDemo(await currentUser());
+  } catch (e) { console.error(e); return { error: 'Nothing was reset. Try again.' }; }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
 
 /** Compliance picks a finished file the way an outside reviewer would: blindly. */
 export async function pickAtRandom() { await requireUser(); const id = await randomRecord(); redirect(id ? `/s/${id}/record` : '/records'); }

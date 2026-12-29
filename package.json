@@ -17,7 +17,9 @@
     "lyzr:setup": "tsx --env-file-if-exists=.env.local scripts/lyzr-setup.ts",
     "prepare-file": "tsx --env-file-if-exists=.env.local scripts/prepare.ts",
     "accuracy": "tsx --env-file-if-exists=.env.local scripts/accuracy.ts",
-    "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts"
+    "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "demo:reset": "tsx --env-file-if-exists=.env.local scripts/reset-demo.ts",
+    "demo:save": "tsx --env-file-if-exists=.env.local scripts/save-demo.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import type { Doc, Evidence, Page } from '@/domain/types';
 
-export function DocView({ docs, docId, onDoc, marks, kinds }: { docs: Doc[]; docId: string; onDoc: (id: string) => void; marks: Evidence[]; kinds?: Record<string, string> }) {
+export function DocView({ back, boxRef, docs, docId, onDoc, marks, kinds }: { back: () => void; boxRef: Ref<HTMLDivElement>; docs: Doc[]; docId: string; onDoc: (id: string) => void; marks: Evidence[]; kinds?: Record<string, string> }) {
   const doc = docs.find((d) => d.id === docId) ?? docs[0];
   const box = useRef<HTMLDivElement>(null);
   const here = marks.filter((m) => m.docId === doc.id);
@@ -15,7 +15,8 @@ export function DocView({ docs, docId, onDoc, marks, kinds }: { docs: Doc[]; doc
     b.scrollTo({ top: b.scrollTop + r.top - c.top - c.height / 3, left: Math.max(0, b.scrollLeft + r.left - c.left - c.width / 3), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [mark, doc.id, drawn]);
   return (
-    <section className="docs" aria-label="Documents">
+    <section className="docs" aria-label="Documents" ref={boxRef}>
+      <button className="link back" onClick={back}>Back to the file</button>
       <div className="tabs" role="tablist">{docs.map((d) => <button key={d.id} role="tab" aria-selected={d.id === doc.id} onClick={() => onDoc(d.id)}>{d.name.replace(/\.(pdf|xlsx)$/i, '')}{marks.some((m) => m.docId === d.id) && <i aria-label="has highlighted words" />}</button>)}</div>
       <div className="sheet" ref={box} tabIndex={0} aria-label={`${doc.name}${kinds?.[doc.id] ? `, ${kinds[doc.id].replace(/_/g, ' ')}` : ''}`}>
         {doc.problem && <p className="unread"><b>{doc.pages.some((p) => p.lines.length) ? 'Part of this was not read.' : 'The agents could not read this.'}</b> {doc.problem} <a href={`/api/docs/${doc.id}`} target="_blank" rel="noreferrer">Open the original</a></p>}

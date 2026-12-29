@@ -19,9 +19,10 @@ export default async function Records({ searchParams }: { searchParams: Promise<
   return (
     <main className="records">
       <div className="head"><div><h1>Records</h1>
-        <p className="lede">{all.length ? `${n(all.length, 'decision')} by ${n(new Set(all.map((r) => r.d.by.id)).size, 'person', 'people')}. ${against.length} went against what the agents suggested.` : 'No decisions yet. Each one appears here as soon as it is made.'}</p>
+        <p className="lede">{all.length ? `${n(all.length, 'decision')} by ${n(new Set(all.map((r) => r.d.by.id)).size, 'person', 'people')}. ${against.length} went against what the agents suggested.` : 'What was known, what the agents suggested, who decided and why.'}</p>
         {why.length > 0 && <p className="lede">The reasons given: {why.sort((a, b) => b[1].length - a[1].length).map(([k, x]) => `“${DIFFER_TEXT[k]}” ${x.length === 1 ? 'once' : `${x.length} times`}`).join(', ')}.</p>}</div>
-        <form action={pickAtRandom}><button className="go" disabled={!all.length}>Pick one at random</button></form></div>
+        {all.length > 0 && <form action={pickAtRandom}><button className="go">Pick one at random</button></form>}</div>
+      {!all.length && <p className="none">Nobody has decided anything yet. Each decision appears here as soon as it is made. <Link href="/?view=all">See the open submissions</Link></p>}
       {all.length > 0 && <>
         <nav className="tabs" aria-label="Which decisions">{(Object.keys(VIEWS) as View[]).map((k) => <Link key={k} href={k === 'all' ? '/records' : `/records?view=${k}`} aria-current={k === view ? 'page' : undefined}>{VIEWS[k]} <span>{all.filter((r) => inView(r, k)).length}</span></Link>)}</nav>
         {rows.length ? <table><thead><tr><th>Submission</th><th>Decision</th><th>Who</th><th>The agents suggested</th><th>When</th></tr></thead><tbody>{rows.map((r) => (

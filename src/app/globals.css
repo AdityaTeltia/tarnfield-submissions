@@ -4,7 +4,7 @@
   --map-pink: #eeb3b4; --map-yellow: #f3d878; --map-blue: #a9c6de; --map-grey: #c3cace; --map-green: #b4cfaa;
 }
 * { box-sizing: border-box; }
-html { font-family: var(--archivo), sans-serif; font-size: 15px; line-height: 1.45; color: var(--ink); background: var(--ground); font-variant-numeric: tabular-nums; }
+html { color-scheme: light; font-family: var(--archivo, system-ui), sans-serif; font-size: 15px; line-height: 1.45; color: var(--ink); background: var(--ground); font-variant-numeric: tabular-nums; }
 body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; }
 h1, h2, p, ul, ol, dl, dd, pre { margin: 0; padding: 0; } ul, ol { list-style: none; }
 h1 { font-size: 27px; font-weight: 640; font-stretch: 88%; line-height: 1.1; letter-spacing: -.005em; }
@@ -20,15 +20,10 @@ mark { background: var(--marker); color: inherit; }
 .brand { color: #fff; text-decoration: none; font-weight: 680; font-stretch: 85%; font-size: 18px; } .brand span { font-weight: 400; }
 .who { display: flex; gap: 16px; font-size: 14px; } .who .link { color: #cfe0ee; } .top :focus-visible { outline-color: #fff; }
 
-.seats { margin: 12vh auto; width: min(520px, 100% - 40px); } .seats p { margin: 10px 0 26px; color: var(--soft); }
-.seats form { background: var(--paper); border: 1px solid var(--rule); }
-.seats button { display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding: 13px 18px; } .seats button + button { border-top: 1px solid var(--rule); }
-.seats button:hover { background: #f3f6f8; } .seats em { grid-column: 1 / -1; font-style: normal; color: var(--soft); font-size: 14px; }
-
 .queue { width: min(1080px, 100% - 48px); margin: 34px auto 60px; } .lede { color: var(--soft); margin-top: 6px; }
 .queue section { margin-top: 28px; } .queue h2 span { color: var(--soft); font-weight: 400; }
 .queue ul { margin-top: 8px; background: var(--paper); border: 1px solid var(--rule); } .queue li + li { border-top: 1px solid var(--rule); }
-.queue li a { display: grid; grid-template-columns: 1.35fr 2fr 150px 112px 74px; gap: 18px; padding: 11px 16px; color: inherit; text-decoration: none; } .queue li a:hover, .queue li a:focus-visible { background: #f3f6f8; }
+.queue li a { display: grid; grid-template-columns: 1.1fr 1.9fr 104px 152px 96px 66px; gap: 18px; padding: 11px 16px; color: inherit; text-decoration: none; } .queue li a:hover, .queue li a:focus-visible { background: #f3f6f8; }
 .queue li span { display: block; color: var(--soft); font-size: 14px; } .num { text-align: right; }
 
 .desk { flex: 1; display: grid; grid-template-columns: minmax(480px, 45fr) 55fr; min-height: 0; }
@@ -37,7 +32,7 @@ mark { background: var(--marker); color: inherit; }
 .plots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 10px; margin-top: 16px; }
 .plot { display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 8px 9px; border-bottom: 3px solid transparent; } .plot:hover { background: #f3f6f8; } .plot[aria-pressed=true] { border-color: var(--ink); }
 .plot svg { display: block; width: 100%; } .plot span { display: block; margin-top: 6px; } .plot small { color: var(--soft); font-size: 13px; display: block; line-height: 1.25; }
-.plot i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--alert); margin-left: 6px; vertical-align: 1px; }
+.plot i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--alert); margin: 0 3px 0 6px; vertical-align: 1px; }
 .street { font-size: 11px; font-stretch: 75%; fill: var(--ink); } .year { font-size: 14px; font-weight: 640; fill: var(--ink); } .year.gap { fill: var(--alert); }
 .key { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); padding: 8px 8px 0; }
 
@@ -77,11 +72,11 @@ textarea { display: block; width: 100%; margin-top: 6px; font: inherit; color: i
 
 @media (max-width: 960px) {
   .desk { grid-template-columns: 1fr; } .work, .docs { height: auto; } .work { overflow: visible; } .work > * { padding-inline: 18px; } .docs { height: 90dvh; } .top { padding: 0 16px; } .who span { display: none; }
-  .queue li a { grid-template-columns: 1fr auto; gap: 2px 12px; } .queue .why { grid-column: 1 / -1; } .record { padding: 26px 20px; width: 100%; margin-top: 0; } .record dl, .events li { grid-template-columns: 1fr; } .events small, .events details { grid-column: 1; } .changes li { grid-template-columns: 1fr 1fr; }
+  .queue li a { grid-template-columns: 1fr auto; gap: 4px 12px; } .queue .why { grid-column: 1 / -1; } .queue .num { grid-area: 1 / 2; } .queue .worth { grid-area: 3 / 1; } .queue .lots { grid-area: 3 / 2; justify-self: end; } .queue .who-has { grid-column: 1 / -1; } .record { padding: 26px 20px; width: 100%; margin-top: 0; } .record dl, .events li { grid-template-columns: 1fr; } .events small, .events details { grid-column: 1; } .changes li { grid-template-columns: 1fr 1fr; }
 }
 @media print { .top, .record nav, .then { display: none !important; } .record tr, .events li { break-inside: avoid; } .events details > * { display: block; } html { background: #fff; } .record { width: 100%; margin: 0; padding: 0; } }
 
-.top nav { display: flex; gap: 20px; margin-right: auto; font-size: 14.5px; } .top nav a { color: #cfe0ee; }
+.top nav { display: flex; gap: 20px; margin-right: auto; font-size: 14.5px; } .top nav a { color: #cfe0ee; text-decoration: none; padding: 13px 0 10px; border-bottom: 3px solid transparent; } .top nav a:hover { color: #fff; } .top nav a[aria-current] { color: #fff; border-color: var(--map-pink); }
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 9px; border: 1px solid var(--rule); max-width: 520px; } .sides > div { padding: 9px 12px 10px; } .sides > div + div { border-left: 1px solid var(--rule); } .sides > .on { box-shadow: inset 0 0 0 2px var(--action); }
 .sides .value { font-weight: 640; } .sides small, .facts td small { display: block; color: var(--soft); font-size: 13px; } .sides label { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; cursor: pointer; } .points li:has(.sides) > div { flex: 1; } input[type=radio] { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--action); flex: none; }
 .points li.gap { border-color: var(--ink); } .decide .settle { margin-top: 0; } .settle label { font-weight: 600; } .settle p { color: var(--soft); margin-top: 6px; } .settle .problem { color: var(--alert); }
@@ -107,7 +102,7 @@ textarea { display: block; width: 100%; margin-top: 6px; font: inherit; color: i
 .policy { margin-top: 14px; color: var(--soft); max-width: 66ch; } .policy b { color: var(--ink); } .onward { margin-top: 20px; } .onward .go { display: inline-block; text-decoration: none; }
 .legacy { width: min(1080px, 100% - 48px); margin: 30px auto 60px; } .about { margin-bottom: 20px; } .about p { max-width: 74ch; } .about form { display: inline-flex; align-items: center; gap: 12px; margin: 12px 20px 0 0; } .about button { border: 1.5px solid var(--ink); padding: 6px 16px; font-weight: 600; border-radius: 3px; background: var(--paper); } .about button:disabled { opacity: .5; }
 .window { font: 13px/1.4 Tahoma, Verdana, sans-serif; background: #ece9d8; border: 2px solid #7a7a6e; } .window .bar { background: #3a5a40; color: #fff; padding: 5px 10px; font-weight: 700; } .window .off { padding: 28px 12px; } .window details { background: #fff; border-top: 1px solid #b9b6a4; } .window summary { display: grid; grid-template-columns: 80px 1.4fr 1.2fr 110px 1.5fr; gap: 12px; padding: 7px 10px; cursor: pointer; } .window summary:hover { background: #f6f4ea; } .window details > p { padding: 4px 10px 8px; } .window table { border-collapse: collapse; margin: 0 10px 14px; } .window td, .window th { border: 1px solid #cfccbc; padding: 3px 9px; text-align: left; font-weight: 400; vertical-align: top; } .window th { background: #f1efe3; }
-@media (max-width: 960px) { .queue { width: 100%; padding-inline: 18px; } .legacy { width: 100%; padding-inline: 18px; } .window summary { grid-template-columns: 1fr 1fr; } .queue .num { text-align: left; } .points li { scroll-margin-bottom: 20px; } }
+@media (max-width: 960px) { .queue { width: 100%; padding-inline: 18px; } .legacy { width: 100%; padding-inline: 18px; } .window summary { grid-template-columns: 1fr 1fr; } .points li { scroll-margin-bottom: 20px; } }
 @media print { .policy .link, .onward { display: none; } }
 @media (max-width: 960px) { .top nav { flex-wrap: wrap; gap: 4px 16px; } .top nav a { white-space: nowrap; } }
 .points li.unread, .points li.planted { border-color: var(--alert); } .sheet .unread { background: var(--paper); border-left: 3px solid var(--alert); padding: 12px 16px; margin-bottom: 14px; max-width: 70ch; }
@@ -118,3 +113,24 @@ textarea { display: block; width: 100%; margin-top: 6px; font: inherit; color: i
 @media (max-width: 960px) { .new { width: 100%; padding-inline: 18px; } .new .pair, .by-hand li { grid-template-columns: 1fr; } }
 .accuracy > p { max-width: 70ch; margin-top: 10px; } .accuracy td small { display: block; color: var(--soft); } .accuracy td small.wrong { color: var(--alert); margin-top: 4px; max-width: 58ch; } .accuracy ul { padding-left: 18px; list-style: disc; max-width: 70ch; }
 .accuracy table th:first-child { width: 56%; } .accuracy table th:nth-child(2), .accuracy table th:nth-child(3) { width: 14%; } .accuracy td { font-variant-numeric: tabular-nums; }
+
+.footprints { display: block; } .plot span b { white-space: nowrap; }
+
+/* The way in: the whole town on one side, the door on the other. */
+.door { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 34vw); } .town { margin: 0; padding: 48px 56px; align-self: center; } .town svg { display: block; width: 100%; max-height: calc(100dvh - 170px); } .town .street { font-size: 11.5px; } .town figcaption { color: var(--soft); max-width: 62ch; margin-top: 18px; }
+.panel { background: var(--paper); padding: 48px 44px; display: flex; flex-direction: column; justify-content: center; gap: 12px; } .panel h1 { font-size: 34px; } .panel > p { max-width: 46ch; } .enter { display: grid; gap: 14px; margin: 14px 0 6px; max-width: 360px; } .enter label { font-weight: 600; } .enter input { display: block; width: 100%; margin-top: 5px; font: inherit; font-weight: 400; color: inherit; background: var(--paper); padding: 9px 11px; border: 1.5px solid #8b98a2; border-radius: 3px; } .enter .go { justify-self: start; }
+.seats { border-top: 1px solid var(--rule); margin-top: 8px; } .seats button { display: grid; grid-template-columns: 1fr 1.7fr; column-gap: 14px; width: 100%; padding: 11px 0 12px; border-bottom: 1px solid var(--rule); } .seats button:hover b { text-decoration: underline; text-underline-offset: 3px; } .seats b { grid-row: 1 / 3; color: var(--action); font-size: 16px; } .seats em { grid-column: 2; font-style: normal; color: var(--soft); font-size: 14px; } .seats small { grid-column: 2; font-size: 14px; margin-top: 5px; padding-left: 9px; border-left: 3px solid var(--map-pink); }
+.demo-data { margin-top: 14px; display: grid; gap: 5px; justify-items: start; } .sure { background: #fff3c4; padding: 13px 16px 15px; }
+
+.bare { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; width: min(520px, 100% - 48px); margin: 0 auto; padding: 40px 0 14vh; } .empty-lot { width: 170px; margin-bottom: 10px; } .bare .choices { margin-top: 0; } .choices .go { text-decoration: none; } .choices .plain { background: none; color: inherit; border-color: var(--ink); }
+.loading { flex: 1; display: grid; place-items: center; color: var(--soft); animation: appear .2s .4s both; } @keyframes appear { from { opacity: 0; } }
+.records .none { margin-top: 26px; } .docs .back { display: none; }
+
+/* The decision has to stay in reach without hiding what it rests on. On a short screen its summary folds in with the reasons. */
+@media (max-height: 880px), (max-width: 960px) { .advice:not(:has(details[open])) > p { display: none; } .decide { padding-block: 12px 14px; } .choices { margin-top: 10px; } }
+@media (max-width: 960px) {
+  .door { grid-template-columns: 1fr; } .panel { padding: 32px 20px 28px; order: -1; } .town { padding: 24px 20px 36px; } .town svg { max-height: none; }
+  .decide .choices { gap: 6px; } .decide .choices button { padding: 9px 8px; font-size: 14px; flex: 1 0 auto; text-align: center; } .docs .back { display: block; padding: 12px 18px 0; } .top nav a { padding: 4px 0 2px; border-width: 2px; }
+}
+@media (hover: none) { .keys { display: none; } }
+@media (prefers-reduced-motion: reduce) { .loading { animation: none; } }

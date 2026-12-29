@@ -20,7 +20,7 @@ export default async function PolicySystem() {
         {off ? <p className="off">The system is not available.</p> : rows.length ? rows.map((r) => (
           <details key={r.number}><summary><span>TC-{r.number}</span><span>{r.body.insured}</span><span>{r.body.broker}</span><span>{r.body.status}</span><span>{when(r.updated_at)}</span></summary>
             <p>Entered from <Link href={`/s/${r.their_ref}/record?at=${r.revision}`}>the record</Link> after {r.body.decidedBy} acted. {r.body.lines.length} values.</p>
-            <table><tbody>{r.body.lines.map((l, i, all) => <tr key={i}><th>{l.group !== all[i - 1]?.group ? l.group : ''}</th><td>{l.label}</td><td>{l.value}</td></tr>)}</tbody></table></details>)) : <p className="off">No entries.</p>}</div>
+            <table><tbody>{r.body.lines.map((l, i, all) => <tr key={i}><th>{l.group !== all[i - 1]?.group ? l.group : ''}</th><td>{l.label}</td><td>{l.value}</td></tr>)}</tbody></table></details>)) : <p className="off">No entries. Quote, decline or refer a submission and it is entered here.</p>}</div>
     </main>
   );
 }

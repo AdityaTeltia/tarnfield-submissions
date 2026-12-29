@@ -168,3 +168,6 @@ alter table documents add column if not exists problem text;
 
 -- Calls to Lyzr per day, so a busy or malicious day has a known largest cost.
 create table if not exists agent_calls (day date primary key, calls int not null);
+
+-- Demonstration only: when the sample data was put back, by whom, and how much of people's work that removed.
+create table if not exists demo_resets (at timestamptz primary key default now(), by_user text references users(id), lost jsonb not null default '{}');

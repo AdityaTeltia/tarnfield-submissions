@@ -22,7 +22,7 @@ export function Help({ keys }: { keys: [string, string][] }) {
   const box = useRef<HTMLDialogElement>(null); const [off, setOff] = useState(false);
   const open = () => { setOff(keysOff()); box.current?.showModal(); };
   useKeys({ '?': open });
-  return <><button className="link" onClick={open}>Keyboard</button>
+  return <><button className="link keys" onClick={open}>Keyboard</button>
     <dialog ref={box} className="help" onClick={(e) => { if (e.target === box.current) box.current?.close(); }}><h2>Keyboard shortcuts</h2>
       <dl>{keys.map(([k, t]) => <div key={k}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{t}</dd></div>)}</dl>
       <label><input type="checkbox" checked={!off} onChange={(e) => { setOff(!e.target.checked); try { localStorage.setItem('keys', e.target.checked ? 'on' : 'off'); } catch { /* storage is off */ } }} /> Use these shortcuts</label>

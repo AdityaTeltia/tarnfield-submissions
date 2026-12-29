@@ -179,7 +179,7 @@ Each slice works end to end and is deployed. No "backend first, interface later"
 | 5, done | **Record.** Compliance view, as-it-stood view, export | Compliance can answer "why?" without help | Thu midday |
 | 6, done | **Daily use.** Queue, ownership, keyboard, policy system stand-in | An assistant and an underwriter can each clear several files | Thu afternoon |
 | 7, built, test incomplete | **Trust.** Test set with known answers, planted instruction, failures, limits | Results published, including what it gets wrong. **Open:** the real run covered 8 of 10 files before the Lyzr credits ran out. Finish it with `pnpm accuracy missing` | Thu evening |
-| 8 | **Finish.** Design pass, empty and error states, reset, test account | Freeze | Thu night |
+| 8, done | **Finish.** Design pass, empty and error states, reset, test account | Freeze. The reset puts back saved answers from real agent runs, so it uses no Lyzr credits. Save them again with `pnpm demo:save` once the agents have prepared the samples afresh | Thu night |
 | 9 | **Present.** README, video, submit | Submitted | Fri before noon |
 
 **If we fall behind, cut in this order:** queue extras, export formatting, separate workspaces, the two-broker case. **Never cut:** sources on facts, the human decision, the record, the live link, the video.
@@ -230,6 +230,8 @@ All five questions to Dana are used.
 **Still assumed:** a senior underwriter may approve an exception to the guide up to $50m; anything the guide does not cover also goes to a senior, whatever its size; only the Chief Underwriting Officer changes the guide, and open files are checked again under the new version before anyone decides; a broker's reply can settle a disagreement between their own documents, but not overrule an insurer's claims report; the policy system accepts entries from other software; the guide is a written, versioned document (we wrote a sample).
 
 **Also assumed, for the README:** a person who goes against the recommendation must say why; quoting an exception to the guide needs each exception approved by name; only the person who decided, or someone senior to them, can reopen a file; having a file in your name warns others but does not lock them out; the same business from two brokers is linked and not merged; the policy system we show is a stand-in; when the agents are down a person may enter the total and the clause results by hand, and any clause nobody checked counts as not checked; words that look written to steer the software are removed before the agents read a document and shown to a person; software blocks a quote recommendation, not a person's decision, when a file cannot be read or contains such words.
+
+**About the demo, for the README:** one shared test account opens the product and the visitor then picks a person, where a real one would use Tarnfield's own sign-in; the reset removes records, which a real one must never allow, so it exists only when `DEMO=on`; a reading put back by a reset says so in the record, with the date the agents really did it.
 
 ## 15. Main risks
 

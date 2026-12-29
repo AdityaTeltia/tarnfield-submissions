@@ -3,11 +3,11 @@ import { guideInForce } from '@/db/guides';
 import { possible } from './facts';
 import { display, normalize, usdShort } from './normalize';
 import { fieldOf } from './fields';
-import type { Prepared, User } from './types';
+import type { Fact, Prepared, User } from './types';
 
 export type Item = {
   id: string; insured: string; broker: string; receivedAt: Date; status: string; referredTo: 'senior' | 'chief' | null;
-  owner: { id: string; name: string } | null; why: string; value: string; needs: string | null; alsoFrom: string[]; late: boolean; mine: boolean;
+  owner: { id: string; name: string } | null; why: string; value: string; needs: string | null; alsoFrom: string[]; late: boolean; mine: boolean; facts: Fact[];
 };
 export const GROUPS = [
   { title: 'Referred', has: ['referred'] },
@@ -46,7 +46,7 @@ export async function openFiles(user: User): Promise<Item[]> {
     return {
       id: r.id, insured: r.insured, broker: r.broker, receivedAt: r.received_at, status: r.status, referredTo, owner: r.owner && { id: r.owner, name: r.owner_name }, why,
       value: p ? possible(p.facts, 'account.total_insured_value').map(usdShort).join(' or ') : '', needs: p && p.route.role !== 'underwriter' ? (p.route.role === 'chief' ? 'Only the chief can quote' : 'Needs a senior to quote') : null,
-      alsoFrom: (twins.get(r.id) ?? []).map((t) => t.broker), late: Date.now() - (r.received_at as Date).getTime() > DAY, mine: isFor(user, { status: r.status, referredTo, ownerId: r.owner }),
+      alsoFrom: (twins.get(r.id) ?? []).map((t) => t.broker), facts: p?.facts ?? [], late: Date.now() - (r.received_at as Date).getTime() > DAY, mine: isFor(user, { status: r.status, referredTo, ownerId: r.owner }),
     };
   });
 }
