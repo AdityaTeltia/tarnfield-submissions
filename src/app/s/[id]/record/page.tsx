@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Record' };
 
 type Decision = { outcome: 'quote' | 'decline' | 'refer'; referredTo?: Role; reason: string; by: { name: string; role: Role; authorityUsd: number | null }; runId: string; guideVersion: string; recommended: string; followed: boolean; reliedOn: { facts: Pick<Fact, 'key' | 'label' | 'subject' | 'state' | 'value'>[]; points: { title: string }[] }; openPoints: string[]; documents: { name: string; sha256: string }[] };
-type PreparedEvent = { recommendation: { action: string }; factsFound: number; rejected: number; agents: { step: string; key: string; model: string; version: string }[] };
+type PreparedEvent = { recommendation: { action: string }; changes?: { what: string; was: string; now: string }[]; factsFound: number; rejected: number; agents: { step: string; key: string; model: string; version: string }[] };
 const DID = { quote: 'decided to quote', decline: 'declined', refer: 'referred' } as const;
 const REC: Record<string, string> = { quote: 'Quote', decline: 'Decline', refer: 'Refer', ask_broker: 'Ask the broker before deciding' };
 
@@ -21,7 +21,7 @@ const REC: Record<string, string> = { quote: 'Quote', decline: 'Decline', refer:
 function source(d: Decision, e: Evidence) {
   const n = Number(e.docId.split('-').at(-1));
   const name = d.documents[n - 1]?.name ?? 'Unknown document';
-  return n === 1 ? name : `${name}, ${e.cell ? `cell ${e.cell}` : `page ${e.page}`}`;
+  return !/\.(pdf|xlsx)$/i.test(name) ? name : `${name}, ${e.cell ? `cell ${e.cell}` : `page ${e.page}`}`;
 }
 
 export default async function Record({ params }: { params: Promise<{ id: string }> }) {
@@ -36,8 +36,10 @@ export default async function Record({ params }: { params: Promise<{ id: string 
   const nameOf = (a: string) => (a === 'agents' ? 'Agents' : a.startsWith('broker:') ? s.broker : users.find((u) => u.id === a)?.name ?? a);
   const say = (e: (typeof events)[number]) => {
     if (e.type === 'received') { const n = (e.payload.documents as unknown[]).length - 1; return `Sent the submission with ${n} attachment${n === 1 ? '' : 's'}.`; }
-    if (e.type === 'prepared') { const p = e.payload as PreparedEvent; return `Read the file and found ${p.factsFound} facts. ${p.rejected ? `${p.rejected} statement${p.rejected > 1 ? 's were' : ' was'} dropped because the words could not be found. ` : ''}Recommended: ${REC[p.recommendation.action].toLowerCase()}.`; }
+    if (e.type === 'prepared') { const p = e.payload as PreparedEvent; return `Read the file and found ${p.factsFound} facts. ${p.rejected ? `${p.rejected} statement${p.rejected > 1 ? 's were' : ' was'} dropped because the words could not be found. ` : ''}${p.changes?.length ? `Changed: ${p.changes.map((c) => `${c.what}, ${c.was} to ${c.now}`).join('; ')}. ` : ''}Recommended: ${REC[p.recommendation.action].toLowerCase()}.`; }
     if (e.type === 'decision') { const x = e.payload as Decision; return `${x.outcome === 'refer' ? `Referred to the ${ROLE_NAME[x.referredTo!].toLowerCase()}` : x.outcome === 'quote' ? 'Decided to quote' : 'Declined'}. “${x.reason}”`; }
+    if (e.type === 'asked_broker') { const x = e.payload as { edited: boolean; drafted: unknown; promisesAccepted: string[] }; return `Wrote to the broker. ${!x.drafted ? 'The agents had not drafted anything.' : x.edited ? 'The agents’ draft was changed first.' : 'The agents’ draft was sent as written.'}${x.promisesAccepted.length ? ` Confirmed wording that could read as a promise: “${x.promisesAccepted.join(' ')}”` : ''}`; }
+    if (e.type === 'broker_replied') { const x = e.payload as { documents: { name: string }[]; afterDecision: boolean }; return `Replied with ${x.documents.map((d) => d.name).join(' and ')}.${x.afterDecision ? ' This came after the decision, which was not reopened.' : ''}`; }
     return e.type;
   };
   return (
@@ -65,6 +67,7 @@ export default async function Record({ params }: { params: Promise<{ id: string 
       ) : <p className="verdict">No decision has been made on this file yet.</p>}
       <h2>What happened</h2>
       <ol className="events">{events.map((e) => <li key={e.seq}><time>{when(e.at)}</time><b>{nameOf(e.actor)}</b><span>{say(e)}</span>
+        {(e.type === 'asked_broker' || e.type === 'broker_replied') && <details><summary>Read the message</summary><b>{e.payload.subject as string}</b><pre>{e.payload.body as string}</pre></details>}
         {e.type === 'prepared' && <small>{[...new Map((e.payload as PreparedEvent).agents.map((a) => [a.key, a])).values()].map((a) => `${a.key === 'reader' ? 'Reader' : 'Analyst'}: ${a.model}, instructions ${a.version}`).join('. ')}</small>}
       </li>)}</ol>
       <p className={broken ? 'seal bad' : 'seal'}>{broken ? `Entry ${broken} does not match the ones around it. This record has been altered.` : `All ${events.length} entries were checked just now and none has been altered.`}</p>

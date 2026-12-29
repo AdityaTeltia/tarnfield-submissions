@@ -1,36 +1,18 @@
 /** The whole slice against a real Postgres database and the stand-in for Lyzr. */
-import { readFileSync } from 'node:fs';
-import type { Server } from 'node:http';
-import postgres from 'postgres';
+import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { behave, seen, serve } from './fake-lyzr';
+import { behave, seen } from './fake-lyzr';
+import { prepareWorld } from './setup';
 
-process.env.LYZR_BASE_URL = 'http://localhost:4811';
-process.env.LYZR_API_KEY = 'test';
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgres://localhost:5433/tarnfield_test';
-
-let server: Server; let sql: postgres.Sql; let runId: string;
+let world: Awaited<ReturnType<typeof prepareWorld>>; let sql: Sql; let runId: string;
 const id = 'delmar';
 const load = async () => ({ ...(await import('@/agents/pipeline')), ...(await import('@/domain/decide')), ...(await import('@/db/queries')), ...(await import('@/db/events')) });
 
-beforeAll(async () => {
-  const admin = postgres(process.env.DATABASE_URL!.replace(/\/[^/]+$/, '/postgres'), { onnotice: () => {} });
-  await admin`drop database if exists tarnfield_test`; await admin`create database tarnfield_test`; await admin.end();
-  server = await serve(4811);
-  sql = (await import('@/db')).sql;
-  await sql.unsafe(readFileSync('src/db/schema.sql', 'utf8'));
-  for (const [u, role, a] of [['maya', 'assistant', 0], ['tom', 'underwriter', 10e6], ['ruth', 'senior', 50e6]] as const) await sql`insert into users values (${u}, ${u}, ${role}, ${a})`;
-  const { versionOf } = await import('@/agents/definitions');
-  for (const k of ['reader', 'analyst'] as const) await sql`insert into agents (key, lyzr_id, version, model) values (${k}, ${'fake-' + k}, ${versionOf(k)}, 'test/stand-in')`;
-  const { receive } = await import('@/domain/receive');
-  const m = JSON.parse(readFileSync('samples/delmar/email.json', 'utf8'));
-  const mail = { ...m, id, receivedAt: new Date(m.receivedAt), attachments: m.attachments.map((f: string) => ({ name: f, bytes: readFileSync(`samples/delmar/${f}`) })) };
-  expect(await receive(mail)).toBe('added');
-  expect(await receive(mail)).toBe('already there');
-});
-afterAll(async () => { server?.close(); await sql?.end(); });
+beforeAll(async () => { world = await prepareWorld('tarnfield_test', 4811); sql = world.sql; });
+afterAll(() => world?.close());
 
 describe('from email to record', () => {
+  it('takes the same email in only once', () => expect([world.first, world.again]).toEqual(['added', 'already there']));
   it('keeps finished steps when a run stops, and continues from there', async () => {
     const { startRun, executeRun, getRun, getSubmission } = await load();
     behave.failAnalysis = true; behave.malformedOnce = true;

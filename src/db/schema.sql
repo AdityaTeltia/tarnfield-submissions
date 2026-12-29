@@ -81,3 +81,18 @@ drop trigger if exists events_no_change on events;
 create trigger events_no_change before update or delete on events for each row execute function events_are_append_only();
 drop trigger if exists events_no_truncate on events;
 create trigger events_no_truncate before truncate on events for each statement execute function events_are_append_only();
+
+-- Letters to and from the broker. The record keeps its own copy of each in events.
+create table if not exists messages (
+  id text primary key,
+  submission_id text not null references submissions(id),
+  direction text not null check (direction in ('out','in')),
+  subject text not null,
+  body text not null,
+  asks jsonb not null default '[]',
+  sent_by text references users(id),
+  at timestamptz not null default now()
+);
+
+-- When the agents last took up a run. Stops two people paying for the same reading at once.
+alter table runs add column if not exists claimed_at timestamptz not null default now();

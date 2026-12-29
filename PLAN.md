@@ -172,8 +172,8 @@ Each slice works end to end and is deployed. No "backend first, interface later"
 | # | Slice | Done when | Checkpoint |
 |---|---|---|---|
 | 0 | **De-risk.** Lyzr connection, accounts, test of highlighting exact words in a PDF | A real model reads one PDF and the right words light up on the live link | Tue night |
-| 1 | **One file, all the way.** Delmar from email to decision to record, plain looking | A stranger can do it on the live link | Wed midday |
-| 2 | **Gaps and the broker.** Draft request, person sends, reply arrives, affected checks rerun | Delmar goes from missing to ready, and shows what changed | Wed evening |
+| 1, done | **One file, all the way.** Delmar from email to decision to record, plain looking | A stranger can do it on the live link | Wed midday |
+| 2, done | **Gaps and the broker.** Draft request, person sends, reply arrives, affected checks rerun | Delmar goes from missing to ready, and shows what changed | Wed evening |
 | 3 | **Conflicts and appetite.** Cross-checks, versioned guide, "not covered" | Benning, Tolland and Lakefront behave as in section 7 | Wed night |
 | 4 | **Decision and authority.** Limits, refer, disagree, stale-file stop | The server refuses an over-authority quote even without our interface | Thu morning |
 | 5 | **Record.** Compliance view, as-it-stood view, export | Compliance can answer "why?" without help | Thu midday |

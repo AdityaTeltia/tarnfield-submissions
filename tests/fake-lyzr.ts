@@ -28,6 +28,8 @@ const answers: Record<string, unknown> = {
     ['account', '', 'insured_name', 'DELMAR PRINT WORKS INC', 'D4.1.3'], ['account', '', 'claims_valued_at', 'December 14, 2026', 'D4.1.3'], ['account', '', 'claims_history_from', '03/01/2022', 'D4.1.6'],
     ['claim', '2024-03 Toledo', 'claim_date', '03/19/2024', 'D4.1.13'], ['claim', '2024-03 Toledo', 'claim_cause', 'Water damage, roof leak', 'D4.1.13'], ['claim', '2024-03 Toledo', 'claim_status', 'Closed', 'D4.1.13'], ['claim', '2024-03 Toledo', 'claim_amount', '$41,300', 'D4.1.13']]) },
 };
+answers['Broker reply'] = { kind: 'supplement', instructions_found: [], mentions: mentions([['location', 'Toledo', 'year_built', '1974', 'D5.1.2'], ['location', 'Toledo', 'address', '845 Front Street', 'D5.1.2']]) };
+answers['Maumee Valley Roofing invoice.pdf'] = { kind: 'supplement', instructions_found: [], mentions: [] };
 const c = (line: string, quote: string) => [{ line, quote }];
 const analysis = {
   rules: [
@@ -60,7 +62,8 @@ export const serve = (port: number) => new Promise<import('node:http').Server>((
       return send(200, { response: JSON.stringify(answers[doc] ?? { kind: 'other', mentions: [], instructions_found: [] }) });
     }
     if (behave.failAnalysis) return send(400, { detail: 'out of credits' });
-    send(200, { response: '```json\n' + JSON.stringify(analysis) + '\n```' });
+    const settled = message.includes('Allowed actions: quote');
+    send(200, { response: '```json\n' + JSON.stringify(settled ? { ...analysis, judgement_points: [], recommendation: { ...analysis.recommendation, action: 'quote' }, broker_message: { needed: false, subject: '', body: '', asks: [] } } : analysis) + '\n```' });
   });
   s.listen(port, () => ready(s));
 });

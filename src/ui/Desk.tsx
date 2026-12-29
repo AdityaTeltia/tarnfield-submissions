@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { decideAction } from '@/app/actions';
 import { claimsOf, locationsOf } from '@/domain/facts';
-import type { Doc, Evidence, Fact, Outcome, Prepared } from '@/domain/types';
+import type { Change, Doc, Evidence, Fact, Outcome, Prepared } from '@/domain/types';
+import { Ask, Waiting, type Sent } from './Ask';
 import { DocView } from './DocView';
 import { Plots } from './Plots';
 import { RULE_TEXT, STATE_TEXT } from './words';
@@ -13,11 +14,14 @@ type Props = {
   submission: { id: string; insured: string; broker: string; version: number; status: string; waited: string; referredTo: string | null };
   docs: Doc[]; prepared: Prepared | null; run: { id: string; status: string; error: string | null } | null;
   stops: Record<Outcome, string | null> | null; referTarget: string;
+  changes: Change[] | null; mayWrite: boolean; sent: Sent | null; canPlay: boolean;
 };
 const ADVICE = { quote: 'Quote this', decline: 'Decline this', refer: 'Refer this', ask_broker: 'Ask the broker first' } as const;
 const VERB = { quote: 'Quote', decline: 'Decline', refer: 'Refer' } as const;
 
-export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget }: Props) {
+export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget, changes, mayWrite, sent, canPlay }: Props) {
+  const letter = useRef<HTMLTextAreaElement>(null);
+  const [writing, setWriting] = useState(false);
   const [docId, setDocId] = useState(docs[0].id);
   const [marks, setMarks] = useState<Evidence[]>([]);
   const [view, setView] = useState('Account');
@@ -26,6 +30,8 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
   const show = (e: Evidence[]) => { if (!e.length) return; setMarks(e); setDocId(e[0].docId); };
   const toggle = (k: string) => setPicked((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
   const done = s.status === 'decided';
+  const canAsk = !!p && !done && !sent && mayWrite;
+  const write = () => { setWriting(true); setTimeout(() => { letter.current?.focus({ preventScroll: true }); letter.current?.closest('section')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); };
   const groups = p ? ['Account', ...locationsOf(p.facts), ...(claimsOf(p.facts).length ? ['Claims'] : []), 'Guide'] : [];
   const inView = (f: Fact) => (view === 'Account' ? f.scope === 'account' : view === 'Claims' ? f.scope === 'claim' : f.scope === 'location' && f.subject === view);
 
@@ -36,6 +42,9 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
         {!p ? <Reading id={s.id} docs={docs} run={run} /> : (
           <>
             <Plots facts={p.facts} active={view} onPick={setView} />
+            {sent && <Waiting id={s.id} broker={s.broker} sent={sent} canPlay={canPlay && mayWrite} />}
+            {changes && <section className="changes"><h2>What the broker’s reply changed</h2>
+              {changes.length ? <ul>{changes.map((c) => <li key={c.what} className={c.good ? 'good' : 'bad'}><span>{c.what}</span>{c.evidence.length ? <button className="value" onClick={() => show(c.evidence.slice(-1))}>{c.now}</button> : <b>{c.now}</b>}<small>was {c.was}</small></li>)}</ul> : <p>Nothing on the file changed. Read the reply to see what the broker said.</p>}</section>}
             <section className="points"><h2>{p.openPoints.length ? 'What stands between you and a decision' : 'Nothing is open on this file'}</h2>
               <ul>{p.openPoints.map((o) => (
                 <li key={o.id} className={o.kind}>
@@ -57,8 +66,8 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
                   </tr>))}</tbody></table>
               )}
             </section>
-            {p.brokerDraft && !done && <section className="draft"><h2>Message to the broker, ready to check</h2><p className="subject">{p.brokerDraft.subject}</p><pre>{p.brokerDraft.body}</pre></section>}
-            {!done && stops && <Decide {...{ s, p, runId: run!.id, stops, referTarget, outcome, setOutcome, picked }} show={show} />}
+            {canAsk && (p.brokerDraft || writing) && <Ask id={s.id} runId={run!.id} version={s.version} broker={s.broker} draft={p.brokerDraft} boxRef={letter} />}
+            {!done && stops && <Decide {...{ s, p, runId: run!.id, stops, referTarget, outcome, setOutcome, picked }} show={show} still={writing && canAsk} ask={canAsk && <button className={p.recommendation.action === 'ask_broker' ? 'go' : undefined} onClick={write}>Ask the broker</button>} waiting={!!sent} />}
           </>
         )}
       </div>
@@ -67,7 +76,7 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
   );
 }
 
-function Decide({ s, p, runId, stops, referTarget, outcome, setOutcome, picked, show }: { s: Props['submission']; p: Prepared; runId: string; stops: Record<Outcome, string | null>; referTarget: string; outcome: Outcome | null; setOutcome: (o: Outcome | null) => void; picked: string[]; show: (e: Evidence[]) => void }) {
+function Decide({ s, p, runId, stops, referTarget, outcome, setOutcome, picked, show, ask, waiting, still }: { still: boolean; ask: ReactNode; waiting: boolean; s: Props['submission']; p: Prepared; runId: string; stops: Record<Outcome, string | null>; referTarget: string; outcome: Outcome | null; setOutcome: (o: Outcome | null) => void; picked: string[]; show: (e: Evidence[]) => void }) {
   const [reason, setReason] = useState(''); const [error, setError] = useState(''); const [busy, start] = useTransition(); const router = useRouter();
   const r = p.recommendation; const nobody = stops.quote && stops.decline && stops.refer;
   const send = () => start(async () => {
@@ -76,11 +85,11 @@ function Decide({ s, p, runId, stops, referTarget, outcome, setOutcome, picked, 
     if ('error' in res) setError(res.error); else router.push(`/s/${s.id}/record`);
   });
   return (
-    <section className="decide" aria-label="Decision">
-      <div className="advice"><b>{ADVICE[r.action]}</b><p>{r.summary}</p>
+    <section className={still ? 'decide still' : 'decide'} aria-label="Decision">
+      <div className="advice"><b>{waiting && r.action === 'ask_broker' ? 'Wait for the broker' : ADVICE[r.action]}</b><p>{r.summary}</p>
         <details><summary>Why the agents suggest this</summary><ul>{r.reasons.map((x) => <li key={x.text}>{x.text} {x.evidence.length > 0 && <button className="link" onClick={() => show(x.evidence)}>Show</button>}</li>)}</ul></details></div>
-      {nobody ? <p className="stop">{stops.decline}</p> : !outcome ? (
-        <><div className="choices">{(['quote', 'decline', 'refer'] as Outcome[]).map((o) => <button key={o} disabled={!!stops[o]} onClick={() => setOutcome(o)}>{VERB[o]}</button>)}</div>
+      {nobody ? <>{ask && <div className="choices">{ask}</div>}<p className="stop">{stops.decline}</p></> : !outcome ? (
+        <><div className="choices">{ask}{(['quote', 'decline', 'refer'] as Outcome[]).map((o) => <button key={o} disabled={!!stops[o]} onClick={() => setOutcome(o)}>{VERB[o]}</button>)}</div>
           {stops.quote && <p className="stop">{stops.quote}</p>}</>
       ) : (
         <form onSubmit={(e) => { e.preventDefault(); send(); }}>
@@ -117,7 +126,7 @@ function Reading({ id, docs, run }: { id: string; docs: Doc[]; run: Props['run']
   return (
     <section className="reading">
       {error && <p className="problem" role="alert">Reading stopped. {error} Steps already finished are kept.</p>}
-      {going ? <><h2>The agents are reading this file</h2><ul>{all.map((a) => <li key={a.step} className={steps.includes(a.step) ? 'done' : ''}>{a.text}<span>{steps.includes(a.step) ? 'Done' : 'Working'}</span></li>)}</ul><p>You can read the documents yourself meanwhile.</p></>
+      {going ? <><h2>The agents are reading {docs.some((d) => d.name.startsWith('Broker reply')) ? 'the reply' : 'this file'}</h2><ul>{all.map((a) => <li key={a.step} className={steps.includes(a.step) ? 'done' : ''}>{a.text}<span>{steps.includes(a.step) ? 'Done' : 'Working'}</span></li>)}</ul><p>You can read the documents yourself meanwhile.</p></>
         : <><h2>{error ? 'Not finished' : 'Not read yet'}</h2><p>The agents will read all {docs.length} documents, compare them, check the appetite guide and prepare the file for a decision.</p><button className="go" onClick={begin}>{error ? 'Try again' : 'Prepare this file'}</button></>}
     </section>
   );

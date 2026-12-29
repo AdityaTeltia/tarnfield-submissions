@@ -79,6 +79,7 @@ describe('what a real agent got wrong', () => {
     expect(promises('We can move forward, but we need two items.\n\nA statement from you is sufficient for us to quote. We are aiming to give your client options by the end of next week.')).toHaveLength(3);
     expect(promises('Hello Karen,\n\nWe need the year the Toledo building was built before we can quote. Please send the roof invoice too.')).toEqual([]);
   });
+  it('spots wording that assumes there will be a policy', () => expect(promises('This helps us confirm the repair before we bind the policy.')).toHaveLength(1));
   it('drops a point that repeats a missing fact', () => {
     const facts = buildFacts([m('location', 'Toledo', 'construction', 'Joisted masonry')]); const points = codeOpenPoints(facts, []);
     expect(alreadyRaised('Toledo year built missing', points, facts)).toBe(true);

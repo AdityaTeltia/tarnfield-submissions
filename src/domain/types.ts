@@ -41,6 +41,9 @@ export type BrokerDraft = { subject: string; body: string; asks: string[] } | nu
 /** Who may quote this file, and why. Worked out by code. */
 export type Route = { role: 'underwriter' | 'senior' | 'chief'; because: string[] };
 
+/** One difference between two versions of a file. */
+export type Change = { what: string; was: string; now: string; good: boolean; evidence: Evidence[] };
+
 export type Prepared = {
   route: Route;
   facts: Fact[];

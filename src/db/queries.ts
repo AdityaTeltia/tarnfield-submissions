@@ -16,6 +16,10 @@ export const getSubmission = async (id: string) => ((await sql`select id, insure
 
 export type Run = { id: string; submission_version: number; status: 'running' | 'done' | 'failed'; error: string | null; result: Prepared | null; guide_version: string; started_at: Date; finished_at: Date | null };
 export const latestRun = async (submissionId: string) => ((await sql`select * from runs where submission_id = ${submissionId} order by started_at desc limit 1`)[0] as unknown as Run) ?? null;
+/** The result people were looking at before the latest information arrived. */
+export const resultBefore = async (submissionId: string, version: number) => ((await sql`select result from runs where submission_id = ${submissionId} and submission_version < ${version} and status = 'done' order by submission_version desc, started_at desc limit 1`)[0]?.result as Prepared | undefined) ?? null;
+export type Message = { id: string; direction: 'out' | 'in'; subject: string; body: string; asks: string[]; sent_by: string | null; sender: string | null; at: Date };
+export const lastAsk = async (submissionId: string) => ((await sql`select m.*, u.name as sender from messages m left join users u on u.id = m.sent_by where submission_id = ${submissionId} and direction = 'out' order by at desc limit 1`)[0] as unknown as Message) ?? null;
 export const getRun = async (id: string) => ((await sql`select * from runs where id = ${id}`)[0] as unknown as Run) ?? null;
 export const stepsOf = async (runId: string) => (await sql`select step, ms, agent, finished_at from run_steps where run_id = ${runId} order by finished_at`) as unknown as { step: string; ms: number; agent: { key: string; model: string; version: string; lyzrId: string } | null }[];
 export const eventsOf = async (submissionId: string) => (await sql`select * from events where submission_id = ${submissionId} order by seq`) as unknown as EventRow[];

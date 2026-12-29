@@ -160,5 +160,30 @@ async function delmar() {
   });
 }
 
-await delmar();
+/** What Karen sends back when she is asked. */
+async function delmarReply() {
+  const dir = join(root, 'delmar', 'reply');
+  mkdirSync(dir, { recursive: true });
+  const invoice = 'Maumee Valley Roofing invoice.pdf';
+  writeFileSync(join(dir, 'email.json'), JSON.stringify({
+    from: 'Karen Voss', address: 'kvoss@haldenbrokerage.example', subject: 'Re: Delmar Print Works',
+    body: 'Hello,\n\nThe Toledo building at 845 Front Street was built in 1974. The client found it on the original occupancy certificate. Sorry it was left off.\n\nThe roofing invoice is attached. The contractor looked over the rest of the roof while they were there and noted its condition.\n\nLet me know if you need anything else.\n\nKaren Voss\nHalden Brokerage',
+    attachments: [invoice],
+  }, null, 2));
+  await pdf(join(dir, invoice), (d) => {
+    d.fillColor('#111').font('Helvetica-Bold').fontSize(15).text('Maumee Valley Roofing', L, 50, { lineBreak: false });
+    d.font('Helvetica').fontSize(9).text('Invoice 2024-0618', 440, 54, { lineBreak: false });
+    d.text('Date: 06/28/2024', 440, 67, { lineBreak: false });
+    d.text('Bill to: Delmar Print Works, 845 Front Street, Toledo, OH 43605', L, 96, { lineBreak: false });
+    const y = grid(d, 126, [['Work done', 380], ['Amount', 136, 'r']], [
+      ['Remove and replace roof section over bindery, 4,200 sq ft, new membrane and flashing', '$38,600'],
+      ['Replace two roof drains', '$2,150'],
+      ['Total, paid in full', '$40,750'],
+    ]);
+    d.fillColor('#111').font('Helvetica-Bold').fontSize(9).text('Site notes', L, y + 22, { lineBreak: false });
+    d.font('Helvetica').text('Rest of roof inspected the same day. Membrane from 2011, sound, no open seams found. Suggest inspection again in 2027.', L, y + 36, { width: 500 });
+  });
+}
+
+await Promise.all([delmar(), delmarReply()]);
 console.log('Samples written to samples/');

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from '@/db';
 import { appendEvent } from '@/db/events';
-import { loadDocs } from '@/db/queries';
+import { loadDocs, resultBefore } from '@/db/queries';
 import { asPrompt, inQuote, verify, verifyNear } from '@/docs/evidence';
 import { routeOf } from '@/domain/authority';
+import { whatChanged } from '@/domain/changes';
 import { codeOpenPoints, runCodeRules } from '@/domain/checks';
 import { buildFacts, type RawMention } from '@/domain/facts';
 import { fieldOf } from '@/domain/fields';
@@ -15,7 +16,7 @@ import type { z } from 'zod';
 
 type Reader = z.infer<typeof ReaderAnswer>;
 type Analyst = z.infer<typeof AnalystAnswer>;
-type AgentRef = { key: AgentKey; lyzrId: string; model: string; version: string; session: string };
+type AgentRef = { key: AgentKey; lyzrId: string; model: string; version: string; session: string; reused?: true };
 
 async function agent(key: AgentKey) {
   const [a] = await sql`select lyzr_id, version, model from agents where key = ${key}`;
@@ -36,15 +37,27 @@ async function step<T>(runId: string, name: string, work: () => Promise<{ output
 
 const newId = (p: string) => `${p}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
+/** A document that was already read by this same agent is not read, or paid for, again. */
+async function readBefore(submissionId: string, name: string, now: { version: string; model: string }) {
+  const [r] = await sql`select st.output, st.agent from run_steps st join runs r on r.id = st.run_id where r.submission_id = ${submissionId} and st.step = ${name}
+    and st.agent->>'version' = ${now.version} and st.agent->>'model' = ${now.model} order by st.finished_at desc limit 1`;
+  return r ? { output: r.output as Reader, agent: { ...(r.agent as AgentRef), reused: true as const } } : null;
+}
+
+/** Longer than any request may live, so a run held longer than this has stopped. */
+const HELD_MS = 6 * 60_000;
+
 /** Finds the unfinished run for this version of the file, or starts one. */
 export async function startRun(submissionId: string): Promise<string> {
   return sql.begin(async (tx) => {
     const [s] = await tx`select version, status from submissions where id = ${submissionId} for update`;
     if (!s) throw new Error('No such submission.');
     if (s.status === 'decided') throw new Error('This file is already decided.');
-    const [open] = await tx`select id from runs where submission_id = ${submissionId} and submission_version = ${s.version} and status <> 'done' order by started_at desc limit 1`;
+    const [open] = await tx`select id, status, claimed_at from runs where submission_id = ${submissionId} and submission_version = ${s.version} order by started_at desc limit 1`;
+    if (open?.status === 'done') throw new Error('This file is already prepared. Reload the page to see it.');
+    if (open?.status === 'running' && Date.now() - (open.claimed_at as Date).getTime() < HELD_MS) throw new Error('The agents are already reading this file.');
     const id = open?.id ?? newId('run');
-    if (open) await tx`update runs set status = 'running', error = null where id = ${id}`;
+    if (open) await tx`update runs set status = 'running', error = null, claimed_at = now() where id = ${id}`;
     else await tx`insert into runs (id, submission_id, submission_version, guide_version) values (${id}, ${submissionId}, ${s.version}, ${GUIDE.version})`;
     await tx`update submissions set status = 'preparing' where id = ${submissionId}`;
     return id as string;
@@ -58,17 +71,19 @@ export async function executeRun(runId: string) {
   try {
     const docs = await loadDocs(submissionId);
     const prepared = await prepare(runId, submissionId, docs);
+    const before = await resultBefore(submissionId, run.submission_version);
     const steps = await sql`select step, agent, ms from run_steps where run_id = ${runId} and agent is not null order by finished_at`;
     await sql.begin(async (tx) => {
       const [s] = await tx`select version from submissions where id = ${submissionId} for update`;
       await tx`update runs set status = 'done', result = ${tx.json(prepared as never)}, finished_at = now() where id = ${runId}`;
       // If the file changed while the agents were reading, this result is kept but does not make the file ready.
       if (s.version !== run.submission_version) return;
-      await tx`update submissions set status = ${prepared.openPoints.some((p) => p.kind !== 'judgement') ? 'needs_checking' : 'ready'} where id = ${submissionId}`;
+      await tx`update submissions set status = case when referred_to is not null then 'referred' else ${prepared.openPoints.some((p) => p.kind !== 'judgement') ? 'needs_checking' : 'ready'} end where id = ${submissionId}`;
       await appendEvent(tx, submissionId, 'agents', 'prepared', {
         runId, version: run.submission_version, guideVersion: GUIDE.version,
         recommendation: prepared.recommendation, openPoints: prepared.openPoints.map((p) => p.title),
         factsFound: prepared.facts.filter((f) => f.state !== 'missing').length, rejected: prepared.rejected.length,
+        changes: before ? whatChanged(before, prepared).map(({ what, was, now }) => ({ what, was, now })) : [],
         agents: steps.map((x) => ({ step: x.step, ...x.agent })),
       });
     });
@@ -86,6 +101,8 @@ async function prepare(runId: string, submissionId: string, docs: Doc[]): Promis
 
   // Each document is read on its own, by an agent that has not seen the others. Agreement between documents then means something.
   const reads = await Promise.allSettled(docs.map((d) => step<Reader>(runId, `read:${d.ordinal}`, async () => {
+    const known = await readBefore(submissionId, `read:${d.ordinal}`, reader);
+    if (known) return known;
     const session = `${runId}-read-${d.ordinal}`;
     return { output: await ask(reader.lyzrId, session, `Document: ${d.name}\n\n${asPrompt(d)}`, ReaderAnswer), agent: { key: 'reader', session, ...reader } };
   })));
