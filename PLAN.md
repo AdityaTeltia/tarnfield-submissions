@@ -67,7 +67,7 @@ What Dana told us **[client]**, and what follows from it:
 
 What others do **[source]**:
 
-- Lyzr already markets submission intake in its own insurance product, Benjie, and that page describes agents that "bind or decline". Copying it will not impress them.
+- Lyzr already markets submission intake in its own insurance product, Benjie, and that page describes agents that "bind or decline". Repeating it would add nothing.
 - Federato says its triage automatically declines clear misfits. This brief rules that out.
 
 ### Six decisions that set us apart
@@ -100,9 +100,9 @@ Rule: **the model reads and judges language; code does arithmetic, limits and pe
 | 6. Prepare | Model | Recommendation with reasons, and one draft message to the broker |
 | 7. Decide | **A person** | Quote, decline or refer |
 
-Only step 5 is a free-moving agent. The rest is a fixed sequence, because predictable steps are easier to test and to defend to compliance.
+**What we built instead:** two Lyzr agents in a fixed sequence, and no agent with tools. The Reader does step 2. The Analyst does the language parts of steps 4 to 6 in one pass, with every document in front of it. These files are short enough to read whole, and a fixed sequence is easier to test and to defend to compliance. Step 1 is done by code, for replies and repeats only.
 
-**Permissions:** agents can read, propose and draft. They have no tool that can decide, email a broker or change a decision.
+**Permissions:** agents can read, propose and draft. They have no tools at all, so none that can decide, email a broker or change a decision.
 
 ## 6. The screens
 
@@ -154,7 +154,7 @@ The files must look real: different layouts, one skewed scan, one messy spreadsh
 - Model slow, down or returning nonsense: the file still opens and can be worked by hand. Run stops halfway: it resumes without duplicating. Policy system down: the entry waits and retries without creating duplicates. Agent finds nothing: it says so.
 
 **Reviewers**
-- They upload odd files, break sample data, share the link or run up cost. We need upload limits, a spending cap, a reset button and separate workspaces.
+- They upload odd files, break sample data, share the link or run up cost. We need upload limits, a spending cap and a reset button. Separate workspaces were cut: everyone shares one set of files.
 
 ## 9. The record
 
