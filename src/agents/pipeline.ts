@@ -10,6 +10,7 @@ import { bigFireOrWater, codeOpenPoints, runCodeRules } from '@/domain/checks';
 import { buildFacts, sidesOf, type RawMention } from '@/domain/facts';
 import { fieldOf } from '@/domain/fields';
 import { usd } from '@/domain/normalize';
+import { resultHash } from '@/domain/record';
 import type { Clause, Guide } from '@/domain/guide';
 import type { Doc, Evidence, Fact, Gap, OpenPoint, Prepared, Recommendation, RuleCheck } from '@/domain/types';
 import { AGENTS, AnalystAnswer, ReaderAnswer, versionOf, type AgentKey } from './definitions';
@@ -84,7 +85,7 @@ export async function executeRun(runId: string) {
       if (s.version !== run.submission_version) return;
       await tx`update submissions set status = case when referred_to is not null then 'referred' else ${prepared.openPoints.some((p) => p.kind !== 'judgement') ? 'needs_checking' : 'ready'} end where id = ${submissionId}`;
       await appendEvent(tx, submissionId, 'agents', 'prepared', {
-        runId, version: run.submission_version, guideVersion: guide.version, gaps: prepared.gaps?.map((g) => g.topic),
+        runId, version: run.submission_version, resultSha256: resultHash(prepared), guideVersion: guide.version, gaps: prepared.gaps?.map((g) => g.topic),
         recommendation: prepared.recommendation, openPoints: prepared.openPoints.map((p) => p.title),
         factsFound: prepared.facts.filter((f) => f.state !== 'missing').length, rejected: prepared.rejected.length,
         changes: before ? whatChanged(before, prepared).map(({ what, was, now }) => ({ what, was, now })) : [],

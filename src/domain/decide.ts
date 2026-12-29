@@ -2,6 +2,7 @@ import { sql } from '@/db';
 import { appendEvent } from '@/db/events';
 import { guideByVersion, guideInForce } from '@/db/guides';
 import { blocked, DIFFER_TEXT, exceptionsOf, followsAdvice, mayNotReopen, referTo } from './authority';
+import { resultHash } from './record';
 import type { Differ, Outcome, Prepared, Role, User } from './types';
 
 export class Refused extends Error {}
@@ -33,7 +34,7 @@ export async function decide(user: User, d: DecisionInput) {
     const to = d.outcome === 'refer' ? referTo(user, p.route) : null;
     const { hash, seq } = await appendEvent(tx, d.submissionId, user.id, 'decision', {
       outcome: d.outcome, referredTo: to ?? undefined, reason, route: p.route, by: { id: user.id, name: user.name, role: user.role, authorityUsd: user.authorityUsd },
-      runId: run.id, version: s.version, guideVersion: run.guide_version, guideClauses: (await guideByVersion(run.guide_version, tx))?.clauses, gaps: p.gaps?.map((g) => g.topic),
+      runId: run.id, resultSha256: resultHash(p), version: s.version, guideVersion: run.guide_version, guideClauses: (await guideByVersion(run.guide_version, tx))?.clauses, gaps: p.gaps?.map((g) => g.topic),
       recommended: p.recommendation.action, followed, differ: followed ? undefined : d.differ, exceptions,
       reliedOn: { facts: facts.map((f) => ({ key: f.key, label: f.label, subject: f.subject, state: f.state, value: f.value })), points: points.map((o) => ({ id: o.id, title: o.title })) },
       openPoints: p.openPoints.map((o) => o.title), documents: docs.map((x) => ({ name: x.name, sha256: x.sha256 })),

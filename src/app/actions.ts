@@ -8,6 +8,7 @@ import { getSubmission, getUser } from '@/db/queries';
 import { askBroker, mayNotWrite, receiveReply } from '@/domain/broker';
 import { sampleReply } from '@/domain/demo';
 import { applyGuide, publishClause } from '@/domain/guides';
+import { randomRecord } from '@/domain/record';
 import { settle } from '@/domain/settle';
 import { decide, Refused, reopen } from '@/domain/decide';
 import { requireUser, signIn, signOut } from './session';
@@ -16,9 +17,12 @@ export async function chooseSeat(form: FormData) {
   const user = await getUser(String(form.get('user')));
   if (!user) redirect('/sign-in');
   await signIn(user.id);
-  redirect('/');
+  redirect(user.role === 'compliance' ? '/records' : '/');
 }
 export async function leaveSeat() { await signOut(); redirect('/sign-in'); }
+
+/** Compliance picks a finished file the way an outside reviewer would: blindly. */
+export async function pickAtRandom() { await requireUser(); const id = await randomRecord(); redirect(id ? `/s/${id}/record` : '/records'); }
 
 const Input = z.object({ submissionId: z.string(), runId: z.string(), version: z.number().int(), outcome: z.enum(['quote', 'decline', 'refer']), reason: z.string().max(2000), reliedOn: z.array(z.string()).max(100), differ: z.enum(['missed', 'misread', 'weighed', 'outside']).nullable(), exceptionsAccepted: z.boolean() });
 
