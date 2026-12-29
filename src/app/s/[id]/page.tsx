@@ -13,12 +13,13 @@ import type { Outcome } from '@/domain/types';
 import { Desk } from '@/ui/Desk';
 import { ago } from '@/ui/time';
 import { STALLED } from '@/ui/words';
-import { requireUser } from '../../session';
+import { currentUser, requireUser } from '../../session';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 type Props = { params: Promise<{ id: string }> };
-export const generateMetadata = async ({ params }: Props) => ({ title: (await getSubmission((await params).id))?.insured ?? 'Not found' });
+/** The title is sent before the page is, so it must not name the business to someone who has not signed in. */
+export const generateMetadata = async ({ params }: Props) => ({ title: (await currentUser()) ? (await getSubmission((await params).id))?.insured ?? 'Not found' : 'Submission' });
 
 export default async function File({ params }: Props) {
   const user = await requireUser();
