@@ -14,7 +14,7 @@ if (p) {
   console.log('\nRULES'); for (const r of p.rules) console.log(`${r.clause} ${r.result}: ${r.why}`);
   console.log('\nOPEN'); for (const o of p.openPoints) console.log(`${o.id} [${o.kind}] ${o.title} | ${o.why}`);
   console.log('\nREJECTED'); for (const r of p.rejected) console.log(`${r.field} "${r.value}" in "${r.quote}": ${r.reason}`);
-  console.log('\nRECOMMENDS', p.recommendation.action, '|', p.recommendation.summary); for (const r of p.recommendation.reasons) console.log(' -', r.text, r.evidence.map((e) => e.lineId).join(' '));
+  console.log('\nRECOMMENDS', p.recommendation?.action, '|', p.recommendation?.summary); for (const r of p.recommendation?.reasons ?? []) console.log(' -', r.text, r.evidence.map((e) => e.lineId).join(' '));
   console.log('\nBROKER', p.brokerDraft?.subject, '\n' + p.brokerDraft?.body, p.brokerDraft?.asks, '\nroute', p.route);
 }
 await sql.end();

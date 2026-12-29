@@ -4,7 +4,7 @@ import { eventsOf, getRun, getSubmission } from '@/db/queries';
 import { sha256 } from '@/docs/read';
 import type { Differ, Fact, Prepared, Role } from './types';
 
-export type Decision = { outcome: 'quote' | 'decline' | 'refer'; referredTo?: Role; reason: string; by: { id: string; name: string; role: Role; authorityUsd: number | null }; runId: string; version: number; guideVersion: string; recommended: string; followed: boolean; differ?: Differ; exceptions?: string[]; gaps?: string[]; reliedOn: { facts: Pick<Fact, 'key' | 'label' | 'subject' | 'state' | 'value'>[]; points: { title: string }[] }; openPoints: string[] };
+export type Decision = { outcome: 'quote' | 'decline' | 'refer'; referredTo?: Role; reason: string; by: { id: string; name: string; role: Role; authorityUsd: number | null }; runId: string; version: number; guideVersion: string; recommended: string | null; followed: boolean; differ?: Differ; exceptions?: string[]; gaps?: string[]; reliedOn: { facts: Pick<Fact, 'key' | 'label' | 'subject' | 'state' | 'value'>[]; points: { title: string }[] }; openPoints: string[] };
 type FiledDoc = { name: string; sha256: string };
 
 /** The fingerprint of what the agents prepared. It sits in the chained entries, so changing a prepared file later shows. */

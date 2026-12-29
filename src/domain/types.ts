@@ -9,8 +9,8 @@ export type Piece = { text: string; box: Box };
 /** One line of a PDF or email, or one spreadsheet cell. `id` is what agents cite. */
 export type Line = { id: string; text: string; pieces?: Piece[]; cell?: string; context?: string };
 export type Page = { n: number; label: string; width?: number; height?: number; lines: Line[] };
-export type DocFormat = 'email' | 'pdf' | 'xlsx';
-export type Doc = { id: string; ordinal: number; name: string; format: DocFormat; pages: Page[]; /** The version of the file it arrived with. */ version?: number };
+export type DocFormat = 'email' | 'pdf' | 'xlsx' | /** Kept, but we cannot read it. */ 'other';
+export type Doc = { id: string; ordinal: number; name: string; format: DocFormat; pages: Page[]; /** The version of the file it arrived with. */ version?: number; /** Why it could not be read, or not in full. */ problem?: string | null };
 
 /** Words that were checked to be in the document. */
 export type Evidence = { docId: string; page: number; lineId: string; quote: string; boxes?: Box[]; cell?: string };
@@ -36,9 +36,9 @@ export type Fact = {
 export type Gap = { topic: string; why: string; evidence: Evidence[] };
 
 export type RuleResult = 'met' | 'not_met' | 'cannot_tell' | 'not_covered';
-export type RuleCheck = { clause: string; title: string; by: 'code' | 'agent'; result: RuleResult; why: string; evidence: Evidence[]; factKeys: string[] };
+export type RuleCheck = { clause: string; title: string; by: 'code' | 'agent' | 'person'; result: RuleResult; why: string; evidence: Evidence[]; factKeys: string[] };
 
-export type OpenPoint = { id: string; title: string; why: string; kind: 'missing' | 'conflict' | 'rule' | 'gap' | 'judgement'; factKeys: string[]; evidence: Evidence[] };
+export type OpenPoint = { id: string; title: string; why: string; kind: 'missing' | 'conflict' | 'rule' | 'gap' | 'judgement' | 'unread' | 'planted'; factKeys: string[]; evidence: Evidence[]; /** The document it is about, when there are no words to point at. */ docId?: string };
 
 export type Outcome = 'quote' | 'decline' | 'refer';
 /** Why a person did not do what the agents suggested. */
@@ -59,7 +59,9 @@ export type Prepared = {
   /** Missing on files prepared before the agents looked for them. */
   gaps?: Gap[];
   openPoints: OpenPoint[];
-  recommendation: Recommendation;
+  /** Null when a person worked the file without the agents. */
+  recommendation: Recommendation | null;
+  byHand?: { name: string; note: string };
   brokerDraft: BrokerDraft;
   docKinds: Record<string, string>;
   /** Statements an agent made that could not be found in the documents, and were dropped. */

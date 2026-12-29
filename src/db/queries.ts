@@ -9,12 +9,12 @@ export const listUsers = async () => (await sql`select * from users order by cas
 export const getUser = async (id: string) => { const [r] = await sql`select * from users where id = ${id}`; return r ? toUser(r) : null; };
 
 export const loadDocs = async (submissionId: string): Promise<Doc[]> =>
-  (await sql`select id, ordinal, name, format, pages, version from documents where submission_id = ${submissionId} order by ordinal`) as unknown as Doc[];
+  (await sql`select id, ordinal, name, format, pages, version, problem from documents where submission_id = ${submissionId} order by ordinal`) as unknown as Doc[];
 
 export type Submission = { id: string; insured: string; broker: string; broker_email: string; subject: string; received_at: Date; version: number; status: string; referred_to: 'senior' | 'chief' | null; owner: string | null };
 export const getSubmission = async (id: string) => ((await sql`select id, insured, broker, broker_email, subject, received_at, version, status, referred_to, owner from submissions where id = ${id}`)[0] as unknown as Submission) ?? null;
 
-export type Run = { id: string; submission_version: number; status: 'running' | 'done' | 'failed'; error: string | null; result: Prepared | null; guide_version: string; started_at: Date; finished_at: Date | null };
+export type Run = { id: string; submission_version: number; status: 'running' | 'done' | 'failed'; error: string | null; result: Prepared | null; guide_version: string; started_at: Date; claimed_at: Date; finished_at: Date | null };
 export const latestRun = async (submissionId: string) => ((await sql`select * from runs where submission_id = ${submissionId} order by started_at desc limit 1`)[0] as unknown as Run) ?? null;
 /** The result people were looking at before the latest information arrived. */
 export const resultBefore = async (submissionId: string, version: number) => ((await sql`select result from runs where submission_id = ${submissionId} and submission_version < ${version} and status = 'done' order by submission_version desc, started_at desc limit 1`)[0]?.result as Prepared | undefined) ?? null;

@@ -27,7 +27,7 @@ export async function decide(user: User, d: DecisionInput) {
     if (reason.length < 12) throw new Refused('Write a sentence on why. Audit will read it.');
     const facts = p.facts.filter((f) => d.reliedOn.includes(f.key)), points = p.openPoints.filter((o) => d.reliedOn.includes(o.id));
     if (!facts.length && !points.length) throw new Refused('Mark at least one fact or open point that drove this decision.');
-    const mayQuote = !blocked(user, 'quote', p, s.referred_to), followed = followsAdvice(p.recommendation.action, d.outcome, mayQuote);
+    const mayQuote = !blocked(user, 'quote', p, s.referred_to), followed = followsAdvice(p.recommendation?.action, d.outcome, mayQuote);
     if (!followed && !(d.differ && d.differ in DIFFER_TEXT)) throw new Refused('The agents suggested something else. Say why you see it differently.');
     const exceptions = d.outcome === 'quote' ? exceptionsOf(p) : [];
     if (exceptions.length && !d.exceptionsAccepted) throw new Refused('Quoting this makes an exception to the guide. Confirm that you approve it.');
@@ -36,7 +36,7 @@ export async function decide(user: User, d: DecisionInput) {
     const { hash, seq } = await appendEvent(tx, d.submissionId, user.id, 'decision', {
       outcome: d.outcome, referredTo: to ?? undefined, reason, route: p.route, by: { id: user.id, name: user.name, role: user.role, authorityUsd: user.authorityUsd },
       runId: run.id, resultSha256: resultHash(p), version: s.version, guideVersion: run.guide_version, guideClauses: (await guideByVersion(run.guide_version, tx))?.clauses, gaps: p.gaps?.map((g) => g.topic),
-      recommended: p.recommendation.action, followed, differ: followed ? undefined : d.differ, exceptions,
+      recommended: p.recommendation?.action ?? null, followed, differ: followed ? undefined : d.differ, exceptions,
       reliedOn: { facts: facts.map((f) => ({ key: f.key, label: f.label, subject: f.subject, state: f.state, value: f.value })), points: points.map((o) => ({ id: o.id, title: o.title })) },
       openPoints: p.openPoints.map((o) => o.title), documents: docs.map((x) => ({ name: x.name, sha256: x.sha256 })),
     });

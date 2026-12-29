@@ -1,7 +1,7 @@
 import { possible } from './facts';
 import { fieldOf } from './fields';
 import { usdShort } from './normalize';
-import type { Differ, Fact, Gap, Outcome, Prepared, Role, Route, RuleCheck, User } from './types';
+import type { Differ, Fact, Gap, Outcome, Prepared, Recommendation, Role, Route, RuleCheck, User } from './types';
 
 /** From the client: an underwriter quotes up to $10m, a senior up to $50m, and the chief above that. */
 export const QUOTE_LIMIT = { underwriter: 10_000_000, senior: 50_000_000 } as const;
@@ -45,8 +45,8 @@ export const exceptionsOf = (p: Pick<Prepared, 'rules' | 'gaps'>): string[] => [
  * Whether a decision goes the way the agents suggested. Referring a file you may not quote follows a suggestion to quote,
  * and once a file is with someone who may quote it, a suggestion to refer has done its job.
  */
-export const followsAdvice = (advice: Prepared['recommendation']['action'], outcome: Outcome, mayQuote: boolean) =>
-  advice === outcome || (advice === 'quote' && outcome === 'refer' && !mayQuote) || (advice === 'refer' && mayQuote);
+export const followsAdvice = (advice: Recommendation['action'] | undefined, outcome: Outcome, mayQuote: boolean) =>
+  !advice || advice === outcome || (advice === 'quote' && outcome === 'refer' && !mayQuote) || (advice === 'refer' && mayQuote);
 
 export const DIFFER_TEXT: Record<Differ, string> = { missed: 'They missed something in the file', misread: 'They read something wrong', weighed: 'I weigh the same facts differently', outside: 'I know something that is not in the file' };
 

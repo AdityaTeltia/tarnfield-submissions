@@ -74,7 +74,7 @@ function boxesFor(line: Line, from: number, to: number): Box[] {
 /** Whether a value really is part of the words quoted for it. */
 export const inQuote = (value: string, quote: string) => { const v = squash(value).out; return v !== '' && squash(quote).out.includes(v); };
 
-/** A document as an agent sees it. */
-export function asPrompt(doc: Doc): string {
-  return doc.pages.map((p) => `--- ${p.label} ---\n` + p.lines.map((l) => `[${l.id}] ${l.context ? `(${l.context}) ` : ''}${l.text}`).join('\n')).join('\n');
+/** A document as an agent sees it. Lines in `without` keep their number and lose their words. */
+export function asPrompt(doc: Doc, without?: Set<string>): string {
+  return doc.pages.map((p) => `--- ${p.label} ---\n` + p.lines.map((l) => `[${l.id}] ${l.context ? `(${l.context}) ` : ''}${without?.has(l.id) ? '(left out: not about the business)' : l.text}`).join('\n')).join('\n');
 }

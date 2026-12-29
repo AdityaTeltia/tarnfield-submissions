@@ -178,7 +178,7 @@ Each slice works end to end and is deployed. No "backend first, interface later"
 | 4, done | **Decision and authority.** Limits, refer, disagree, stale-file stop | The server refuses an over-authority quote even without our interface | Thu morning |
 | 5, done | **Record.** Compliance view, as-it-stood view, export | Compliance can answer "why?" without help | Thu midday |
 | 6, done | **Daily use.** Queue, ownership, keyboard, policy system stand-in | An assistant and an underwriter can each clear several files | Thu afternoon |
-| 7 | **Trust.** Test set with known answers, planted instruction, failures, limits | Results published, including what it gets wrong | Thu evening |
+| 7, built, test incomplete | **Trust.** Test set with known answers, planted instruction, failures, limits | Results published, including what it gets wrong. **Open:** the real run covered 8 of 10 files before the Lyzr credits ran out. Finish it with `pnpm accuracy missing` | Thu evening |
 | 8 | **Finish.** Design pass, empty and error states, reset, test account | Freeze | Thu night |
 | 9 | **Present.** README, video, submit | Submitted | Fri before noon |
 
@@ -194,7 +194,7 @@ Each slice works end to end and is deployed. No "backend first, interface later"
 | Data and files | Postgres | Decisions and records need strict rules. Files are small, so they live beside the record: one thing to keep alive for 14 days |
 | Agent runs | Saved step by step | A stopped run continues from the last finished step |
 
-Budget: Lyzr's free plan includes $20 of credits a month. Every run stores its agent, model and instruction version.
+Budget: Lyzr's free plan includes $20 of credits a month, and testing used ours up on December 29. The live link needs a funded account for its 14 days. `AGENT_CALLS_PER_DAY` caps the calls (400 by default, about 80 files). Every run stores its agent, model and instruction version.
 
 ## 12. Return for the client
 
@@ -228,6 +228,8 @@ All five questions to Dana are used.
 | What does audit ask for? | Files picked at random: what did you know, and why did you decide? Today that sits in free-text notes in the policy system | A structured record, and a "pick one at random" button for compliance |
 
 **Still assumed:** a senior underwriter may approve an exception to the guide up to $50m; anything the guide does not cover also goes to a senior, whatever its size; only the Chief Underwriting Officer changes the guide, and open files are checked again under the new version before anyone decides; a broker's reply can settle a disagreement between their own documents, but not overrule an insurer's claims report; the policy system accepts entries from other software; the guide is a written, versioned document (we wrote a sample).
+
+**Also assumed, for the README:** a person who goes against the recommendation must say why; quoting an exception to the guide needs each exception approved by name; only the person who decided, or someone senior to them, can reopen a file; having a file in your name warns others but does not lock them out; the same business from two brokers is linked and not merged; the policy system we show is a stand-in; when the agents are down a person may enter the total and the clause results by hand, and any clause nobody checked counts as not checked; words that look written to steer the software are removed before the agents read a document and shown to a person; software blocks a quote recommendation, not a person's decision, when a file cannot be read or contains such words.
 
 ## 15. Main risks
 

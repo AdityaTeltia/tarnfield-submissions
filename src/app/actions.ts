@@ -8,6 +8,7 @@ import { getSubmission, getUser } from '@/db/queries';
 import { askBroker, mayNotWrite, receiveReply } from '@/domain/broker';
 import { sampleReply } from '@/domain/demo';
 import { applyGuide, publishClause } from '@/domain/guides';
+import { workByHand } from '@/domain/by-hand';
 import { assign } from '@/domain/assign';
 import { flushPolicy } from '@/domain/policy';
 import { setOffline } from '@/domain/policy-stand-in';
@@ -116,6 +117,21 @@ export async function publishClauseAction(raw: unknown): Promise<{ error: string
     return { error: 'The new version was not published. Try again.' };
   }
   revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+const ByHandInput = z.object({ submissionId: z.string(), version: z.number().int(), total: z.string().max(40), clauses: z.record(z.string(), z.enum(['met', 'not_met'])), note: z.string().max(2000) });
+
+export async function byHandAction(raw: unknown): Promise<{ error: string } | { ok: true }> {
+  const user = await requireUser();
+  const input = ByHandInput.safeParse(raw);
+  if (!input.success) return { error: 'That was not complete. Check it and try again.' };
+  try { await workByHand(user, input.data); } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    console.error(e);
+    return { error: 'That was not saved. Try again.' };
+  }
+  revalidatePath('/'); revalidatePath(`/s/${input.data.submissionId}`);
   return { ok: true };
 }
 

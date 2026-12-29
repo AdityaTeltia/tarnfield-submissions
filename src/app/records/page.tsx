@@ -27,7 +27,7 @@ export default async function Records({ searchParams }: { searchParams: Promise<
         {rows.length ? <table><thead><tr><th>Submission</th><th>Decision</th><th>Who</th><th>The agents suggested</th><th>When</th></tr></thead><tbody>{rows.map((r) => (
           <tr key={`${r.id}-${r.seq}`}><td><Link href={`/s/${r.id}/record?at=${r.seq}`}>{r.insured}</Link><small>{r.broker}</small></td>
             <td>{DID_SHORT[r.d.outcome]}{r.reopened && <small>Reopened later</small>}{!!r.d.exceptions?.length && <small>{n(r.d.exceptions.length, 'exception')} to the guide</small>}</td>
-            <td>{r.d.by.name}<small>{ROLE_NAME[r.d.by.role]}</small></td><td className={r.d.followed ? undefined : 'against'}>{REC_SHORT[r.d.recommended]}{!r.d.followed && r.d.differ && <small>{DIFFER_TEXT[r.d.differ]}</small>}</td><td>{when(r.at)}</td></tr>))}</tbody></table> : <p className="none">No decision of this kind yet.</p>}
+            <td>{r.d.by.name}<small>{ROLE_NAME[r.d.by.role]}</small></td><td className={r.d.followed ? undefined : 'against'}>{r.d.recommended ? REC_SHORT[r.d.recommended] : 'Worked by hand'}{!r.d.followed && r.d.differ && <small>{DIFFER_TEXT[r.d.differ]}</small>}</td><td>{when(r.at)}</td></tr>))}</tbody></table> : <p className="none">No decision of this kind yet.</p>}
         <p className="export"><a href={`/api/records${view === 'all' ? '' : `?view=${view}`}`}>Download this list</a> as a spreadsheet file, with every reason in full.</p></>}
     </main>
   );

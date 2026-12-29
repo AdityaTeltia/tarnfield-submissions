@@ -54,7 +54,7 @@ describe('Benning: the documents disagree', () => {
     expect(r.p.facts.find((x) => x.key === 'location.scranton.location_total')!.state).toBe('settled');
     expect(r.p.rules.find((x) => x.clause === '4.3')!.result).toBe('met');
     expect(nagged).toHaveLength(1); expect(r.p.openPoints.map((o) => o.title)).toEqual([]);
-    expect(r.p.route.unsettled).toBeUndefined(); expect(r.p.recommendation.action).toBe('quote');
+    expect(r.p.route.unsettled).toBeUndefined(); expect(r.p.recommendation!.action).toBe('quote');
     expect(whatChanged((await resultBefore(id, 3))!, r.p).map((c) => `${c.what}: ${c.was} > ${c.now}`)).toEqual(expect.arrayContaining(['Total insured value: $31,500,000 or $33,900,000 > $33,900,000', 'Harrisburg, storeys: 4 or 6 > 6']));
   });
 });
@@ -65,7 +65,7 @@ describe('Tolland: outside the guide', () => {
     expect(r.p.openPoints[0].title).toBe('Outside the guide: business we do not want');
     expect(r.p.rules.find((x) => x.clause === '4.3')).toMatchObject({ by: 'code', result: 'met' });
     expect(r.p.gaps).toEqual([]);
-    expect(r.p.recommendation.action).toBe('decline'); expect(r.p.brokerDraft).toBeNull();
+    expect(r.p.recommendation!.action).toBe('decline'); expect(r.p.brokerDraft).toBeNull();
     expect((await getSubmission('tolland'))!.status).toBe('needs_checking');
     const d = { submissionId: 'tolland', runId: r.runId, version: 1, reason: 'We do not write foam upholstery.', reliedOn: [r.p.openPoints[0].id] };
     await expect(decide(await user('tom'), { ...d, outcome: 'quote' })).rejects.toThrow('exception to clause 1.2');

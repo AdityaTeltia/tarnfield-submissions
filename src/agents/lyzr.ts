@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { callsPerDay, spend } from './budget';
 
 /** Tests point this at a local stand-in. A deployed app always talks to Lyzr. */
 const BASE = (process.env.NODE_ENV !== 'production' && process.env.LYZR_BASE_URL) || 'https://agent-prod.studio.lyzr.ai';
@@ -32,6 +33,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs =
     throw new LyzrError((e as Error).name === 'TimeoutError' ? 'Lyzr took too long to answer.' : 'Lyzr could not be reached.', 0, true);
   }
   const text = await res.text();
+  if (res.status === 402) throw new LyzrError('The Lyzr account has run out of credits. The agents can start again once it is topped up.', 402, false);
   if (!res.ok) throw new LyzrError(`Lyzr answered ${res.status}: ${text.slice(0, 300)}`, res.status, res.status === 429 || res.status >= 500);
   try { return JSON.parse(text) as T; } catch { throw new LyzrError('Lyzr sent an answer that is not JSON.', res.status, true); }
 }
@@ -58,8 +60,10 @@ export function jsonSchema(s: z.ZodType) {
 export const createAgent = (body: unknown) => call<{ agent_id: string }>('POST', '/v3/agents/', body).then((r) => r.agent_id);
 export const updateAgent = (id: string, body: unknown) => call('PUT', `/v3/agents/${id}`, body);
 
-const chat = (agentId: string, sessionId: string, message: string) =>
-  call<{ response: unknown }>('POST', '/v3/inference/chat/', { user_id: 'tarnfield-desk', agent_id: agentId, session_id: sessionId, message }, 200_000).then((r) => r.response);
+const chat = async (agentId: string, sessionId: string, message: string) => {
+  if (!(await spend())) throw new LyzrError(`Today’s limit of ${callsPerDay()} calls to the agents has been reached. It starts again at midnight UTC.`, 0, false);
+  return call<{ response: unknown }>('POST', '/v3/inference/chat/', { user_id: 'tarnfield-desk', agent_id: agentId, session_id: sessionId, message }, 200_000).then((r) => r.response);
+};
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

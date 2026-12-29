@@ -63,6 +63,7 @@ function analyse(message: string) {
   asked.push(clauses);
   const rules = clauses.map((clause) => ({ clause: `Clause ${clause}`, in_the_file: 'something', clause_words: '', result: 'met', why: 'Fine.', cites: [] as { line: string; quote: string }[] }));
   const say = (action: string) => ({ action, summary: 'Short.', reasons: [] });
+  if (/Quayle|Odd/.test(of)) return { rules, contradictions: [], guide_gaps: [], judgement_points: [], recommendation: say('refer'), broker_message: nothing };
   if (of.includes('Tolland')) return { rules: rules.map((r) => (r.clause.endsWith('1.2') ? { ...r, clause_words: 'foam or upholstery manufacturing', result: 'not_met', why: 'It makes foam upholstery.', cites: c('D2.1.11', 'Polyurethane foam is cut') } : r)), contradictions: [], guide_gaps: [{ topic: 'Foam storage', why: 'The guide rules this out already, so it is no gap.', cites: [...c('D2.1.11', 'Polyurethane foam is cut'), ...c('D2.1.12', 'foam')] }], judgement_points: [], recommendation: say('decline'), broker_message: nothing };
   if (of.includes('Lakefront')) {
     const covered = clauses.includes('1.4'), cites = c('D2.1.15', '400 lithium-ion scooter batteries');
@@ -95,6 +96,8 @@ const analysis = {
 
 let retry = '';
 export const seen: string[] = [];
+/** Everything that was sent to an agent, word for word. */
+export const sent: string[] = [];
 export const behave = { failAnalysis: false, malformedOnce: false };
 export const serve = (port: number) => new Promise<import('node:http').Server>((ready) => {
   const s = createServer(async (req, res) => {
@@ -104,6 +107,7 @@ export const serve = (port: number) => new Promise<import('node:http').Server>((
     if (req.url !== '/v3/inference/chat/') return send(200, {});
     const { message } = JSON.parse(body) as { message: string };
     if (message.includes('=== Your last answer ===') && retry) return send(200, { response: JSON.stringify(answers[retry]) });
+    sent.push(message);
     const doc = message.match(/^Document: (.+)/)?.[1] ?? '';
     seen.push(doc || 'analysis');
     if (doc) {

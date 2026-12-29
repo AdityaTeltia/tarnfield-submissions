@@ -18,7 +18,8 @@ export function DocView({ docs, docId, onDoc, marks, kinds }: { docs: Doc[]; doc
     <section className="docs" aria-label="Documents">
       <div className="tabs" role="tablist">{docs.map((d) => <button key={d.id} role="tab" aria-selected={d.id === doc.id} onClick={() => onDoc(d.id)}>{d.name.replace(/\.(pdf|xlsx)$/i, '')}{marks.some((m) => m.docId === d.id) && <i aria-label="has highlighted words" />}</button>)}</div>
       <div className="sheet" ref={box} tabIndex={0} aria-label={`${doc.name}${kinds?.[doc.id] ? `, ${kinds[doc.id].replace(/_/g, ' ')}` : ''}`}>
-        {doc.format === 'pdf' ? <Pdf key={doc.id} doc={doc} marks={here} onDrawn={() => setDrawn((n) => n + 1)} /> : doc.format === 'xlsx' ? doc.pages.map((p) => <Sheet key={p.n} page={p} marks={here} />) : <Email page={doc.pages[0]} marks={here} />}
+        {doc.problem && <p className="unread"><b>{doc.pages.some((p) => p.lines.length) ? 'Part of this was not read.' : 'The agents could not read this.'}</b> {doc.problem} <a href={`/api/docs/${doc.id}`} target="_blank" rel="noreferrer">Open the original</a></p>}
+        {!doc.pages.length ? null : doc.format === 'pdf' ? <Pdf key={doc.id} doc={doc} marks={here} onDrawn={() => setDrawn((n) => n + 1)} /> : doc.format === 'xlsx' ? doc.pages.map((p) => <Sheet key={p.n} page={p} marks={here} />) : <Email page={doc.pages[0]} marks={here} />}
       </div>
     </section>
   );

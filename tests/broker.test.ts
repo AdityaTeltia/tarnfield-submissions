@@ -63,7 +63,7 @@ describe('the reply', () => {
     expect(whatChanged((await resultBefore(id, 2))!, now).map((c) => `${c.what}: ${c.was} > ${c.now}`)).toEqual([
       'Toledo, year built: not found > 1974', 'Clause 3.1, year built is required: not met > met', 'Clause 3.2, older buildings: unclear > met',
     ]);
-    expect(now.recommendation.action).toBe('quote');
+    expect(now.recommendation!.action).toBe('quote');
     expect(now.route).toEqual({ role: 'senior', because: ["$18.4m is above an underwriter's $10m."] });
   });
   it('keeps a late reply without reopening the decision', async () => {

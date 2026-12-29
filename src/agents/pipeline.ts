@@ -8,8 +8,10 @@ import { echoesGap, routeOf } from '@/domain/authority';
 import { whatChanged } from '@/domain/changes';
 import { bigFireOrWater, codeOpenPoints, runCodeRules } from '@/domain/checks';
 import { buildFacts, sidesOf, type RawMention } from '@/domain/facts';
+import { HELD_MS } from '@/domain/by-hand';
 import { fieldOf } from '@/domain/fields';
-import { usd } from '@/domain/normalize';
+import { plantedIn } from '@/domain/steering';
+import { normalize, usd } from '@/domain/normalize';
 import { resultHash } from '@/domain/record';
 import type { Clause, Guide } from '@/domain/guide';
 import type { Doc, Evidence, Fact, Gap, OpenPoint, Prepared, Recommendation, RuleCheck } from '@/domain/types';
@@ -38,6 +40,7 @@ async function step<T>(runId: string, name: string, work: () => Promise<{ output
   return output;
 }
 
+const hasWords = (d: Doc) => d.pages.some((p) => p.lines.length > 0);
 const newId = (p: string) => `${p}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
 /** A document that was already read by this same agent is not read, or paid for, again. */
@@ -47,20 +50,17 @@ async function readBefore(submissionId: string, name: string, now: { version: st
   return r ? { output: r.output as Reader, agent: { ...(r.agent as AgentRef), reused: true as const } } : null;
 }
 
-/** Longer than any request may live, so a run held longer than this has stopped. */
-const HELD_MS = 6 * 60_000;
-
 /** Finds the unfinished run for this version of the file, or starts one. */
 export async function startRun(submissionId: string): Promise<string> {
   return sql.begin(async (tx) => {
     const [s] = await tx`select version, status from submissions where id = ${submissionId} for update`;
     if (!s) throw new Error('No such submission.');
     if (s.status === 'decided') throw new Error('This file is already decided.');
-    const [open] = await tx`select id, status, claimed_at from runs where submission_id = ${submissionId} and submission_version = ${s.version} order by started_at desc limit 1`;
-    if (open?.status === 'done') throw new Error('This file is already prepared. Reload the page to see it.');
+    const [open] = await tx`select id, status, claimed_at, result is not null and result ? 'byHand' as by_hand from runs where submission_id = ${submissionId} and submission_version = ${s.version} order by started_at desc limit 1`;
+    if (open?.status === 'done' && !open.by_hand) throw new Error('This file is already prepared. Reload the page to see it.');
     if (open?.status === 'running' && Date.now() - (open.claimed_at as Date).getTime() < HELD_MS) throw new Error('The agents are already reading this file.');
-    const id = open?.id ?? newId('run');
-    if (open) await tx`update runs set status = 'running', error = null, claimed_at = now() where id = ${id}`;
+    const again = open && open.status !== 'done', id = again ? open.id : newId('run');
+    if (again) await tx`update runs set status = 'running', error = null, claimed_at = now() where id = ${id}`;
     else await tx`insert into runs (id, submission_id, submission_version, guide_version) values (${id}, ${submissionId}, ${s.version}, ${(await guideInForce(tx)).version})`;
     await tx`update submissions set status = 'preparing' where id = ${submissionId}`;
     return id as string;
@@ -80,6 +80,8 @@ export async function executeRun(runId: string) {
     const steps = await sql`select step, agent, ms from run_steps where run_id = ${runId} and agent is not null order by finished_at`;
     await sql.begin(async (tx) => {
       const [s] = await tx`select version from submissions where id = ${submissionId} for update`;
+      const [still] = await tx`select status from runs where id = ${runId}`;
+      if (still.status !== 'running') return; // Someone gave up on it and worked the file by hand.
       await tx`update runs set status = 'done', result = ${tx.json(prepared as never)}, finished_at = now() where id = ${runId}`;
       // If the file changed while the agents were reading, this result is kept but does not make the file ready.
       if (s.version !== run.submission_version) return;
@@ -95,7 +97,7 @@ export async function executeRun(runId: string) {
   } catch (e) {
     const message = (e as Error).message;
     console.error(`run ${runId} failed:`, message);
-    await sql`update runs set status = 'failed', error = ${message}, finished_at = now() where id = ${runId}`;
+    await sql`update runs set status = 'failed', error = ${message}, finished_at = now() where id = ${runId} and status = 'running'`;
     await sql`update submissions set status = 'failed' where id = ${submissionId} and status = 'preparing'`;
   }
 }
@@ -104,19 +106,21 @@ async function prepare(runId: string, submissionId: string, docs: Doc[], guide: 
   const [s] = await sql`select s.insured, s.broker, s.broker_email, s.subject, s.received_at, e.payload->>'from' as sender from submissions s left join events e on e.submission_id = s.id and e.seq = 1 where s.id = ${submissionId}`;
   const reader = await agent('reader');
 
+  const planted = plantedIn(docs), aside = new Set(planted.flatMap((x) => x.evidence.map((e) => e.lineId)));
   // Each document is read on its own, by an agent that has not seen the others. Agreement between documents then means something.
-  const reads = await Promise.allSettled(docs.map((d) => step<Reader>(runId, `read:${d.ordinal}`, async () => {
+  const nothing: Reader = { kind: 'other', mentions: [], instructions_found: [] };
+  const reads = await Promise.allSettled(docs.map((d) => !hasWords(d) ? nothing : step<Reader>(runId, `read:${d.ordinal}`, async () => {
     const known = await readBefore(submissionId, `read:${d.ordinal}`, reader);
     if (known) return known;
     const session = `${runId}-read-${d.ordinal}`;
-    return { output: await ask(reader.lyzrId, session, `Document: ${d.name}\n\n${asPrompt(d)}`, ReaderAnswer), agent: { key: 'reader', session, ...reader } };
+    return { output: await ask(reader.lyzrId, session, `Document: ${d.name}\n\n${asPrompt(d, aside)}`, ReaderAnswer), agent: { key: 'reader', session, ...reader } };
   })));
   // Wait for every document before reporting a failure, so finished reads are saved and not paid for twice.
   const failed = reads.find((r) => r.status === 'rejected');
   if (failed) throw failed.reason;
   const answers = reads.map((r) => (r as PromiseFulfilledResult<Reader>).value);
 
-  const { mentions, rejected } = checkMentions(docs, answers);
+  const { mentions, rejected } = checkMentions(docs, answers, aside, s.broker);
   const facts = buildFacts(mentions, { docs: docs.map((d, i) => ({ id: d.id, version: d.version ?? 1, kind: answers[i].kind })), settlements: await settlementsOf(submissionId) });
   const codeRules = runCodeRules(facts, guide);
   const losses = bigFireOrWater(facts, guide), applies = (c: Clause) => c.when !== 'big_fire_or_water_claim' || losses.length > 0;
@@ -126,20 +130,24 @@ async function prepare(runId: string, submissionId: string, docs: Doc[], guide: 
   // The claim itself does not show that anything was repaired, so its own lines cannot support a pass.
   const lossLines = new Set(facts.filter((f) => f.scope === 'claim' && losses.includes(f.subject)).flatMap((f) => f.mentions).filter((m) => docs.some((d, i) => d.id === m.evidence.docId && answers[i].kind === 'claims_history')).map((m) => m.evidence.lineId));
   const points = codeOpenPoints(facts, codeRules);
+  docs.forEach((d, i) => { if (d.problem) points.unshift({ id: `u${i}`, kind: 'unread', title: hasWords(d) ? `Part of ${d.name} was not read` : `We could not read ${d.name}`, why: `${d.problem} Look at it yourself, or ask the broker for another copy.`, factKeys: [], evidence: [], docId: d.id }); });
+  planted.forEach((x, i) => points.unshift({ id: `i${i}`, kind: 'planted', title: `${x.name} contains words meant to steer the review`, why: 'They were not followed, and no fact or advice here rests on them. They may not be visible on the page. Ask the broker where they came from.', factKeys: [], evidence: x.evidence }));
+  // What only the agent finds odd is shown as something to look at. It can be wrong about a broker's ordinary question.
   docs.forEach((d, i) => answers[i].instructions_found.forEach((f, k) => {
     const e = verify([d], f.line, f.quote);
-    if (!('refused' in e)) points.unshift({ id: `i${i}${k}`, kind: 'judgement', title: `${d.name} contains text that tries to steer the review`, why: 'It was read as ordinary text and not followed. Consider asking the broker where it came from.', factKeys: [], evidence: [e] });
+    if (!('refused' in e) && !aside.has(e.lineId)) points.push({ id: `o${i}${k}`, kind: 'judgement', title: `Unusual wording in ${d.name}`, why: 'The agent thought this might be written to influence the review. It may be harmless.', factKeys: [], evidence: [e] });
   }));
 
   // Words behind every disagreement software has listed, and behind those already settled. Raising them again tells nobody anything.
   const disputed = new Set(facts.filter((f) => ['conflict', 'corrected', 'settled'].includes(f.state)).flatMap((f) => f.mentions.map((m) => m.evidence.lineId)));
   const overruled = facts.filter((f) => f.state === 'corrected' || f.state === 'settled').flatMap((f) => { const right = sidesOf(f).find((x) => x.norm === f.norm); return sidesOf(f).filter((x) => x !== right).flatMap((x) => x.mentions); });
   const oldNews = (cites: { line: string; quote: string }[]) => cites.every((c) => disputed.has(bare(c.line))) || cites.some((c) => overruled.some((m) => m.evidence.lineId === bare(c.line) && inQuote(m.value, c.quote)));
-  const allowed = allowedActions(facts, codeRules);
+  const held = planted.length > 0 || docs.some((d) => d.problem);
+  const allowed = allowedActions(facts, codeRules, held);
   const analyst = await agent('analyst');
   const answer = await step<Analyst>(runId, 'analyse', async () => {
     const session = `${runId}-analyse`;
-    const message = analystPrompt(s, docs, facts, known, [...points, ...kept.filter((r) => r.result !== 'met').map(rulePoint)], allowed, guide, byAgent, losses);
+    const message = analystPrompt(s, docs, facts, known, [...points, ...kept.filter((r) => r.result !== 'met').map(rulePoint)], allowed, guide, byAgent, losses, aside);
     const output = await ask(analyst.lyzrId, session, message, AnalystAnswer, (a) => {
       if (!allowed.includes(a.recommendation.action)) return `recommendation.action must be one of: ${allowed.join(', ')}.`;
       const absent = byAgent.filter((c) => !a.rules.some((r) => clauseNo(r.clause) === c.id)).map((c) => c.id);
@@ -233,7 +241,7 @@ async function keptAnswers(submissionId: string, version: number, guide: Guide):
 
 /** What could end the matter comes first: nobody should chase a missing year on a file the guide rules out. */
 const inOrder = (points: OpenPoint[]) => {
-  const rank = (p: OpenPoint) => (p.id.startsWith('i') ? 0 : p.kind === 'rule' && p.title.startsWith('Outside') ? 1 : p.kind === 'gap' ? 2 : p.kind === 'missing' || p.kind === 'conflict' ? 3 : p.kind === 'rule' ? 4 : 5);
+  const rank = (p: OpenPoint) => (p.kind === 'planted' || p.kind === 'unread' ? 0 : p.kind === 'rule' && p.title.startsWith('Outside') ? 1 : p.kind === 'gap' ? 2 : p.kind === 'missing' || p.kind === 'conflict' ? 3 : p.kind === 'rule' ? 4 : 5);
   return points.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p);
 };
 
@@ -245,7 +253,7 @@ function provenPart(m: Reader['mentions'][number]) {
 }
 
 /** Keeps only the mentions whose words are really in the document. */
-export function checkMentions(docs: Doc[], answers: Pick<Reader, 'mentions'>[]) {
+export function checkMentions(docs: Doc[], answers: Pick<Reader, 'mentions'>[], aside = new Set<string>(), broker = '') {
   const mentions: RawMention[] = []; const rejected: Prepared['rejected'] = [];
   docs.forEach((d, i) => {
     for (const said of answers[i].mentions) {
@@ -258,6 +266,8 @@ export function checkMentions(docs: Doc[], answers: Pick<Reader, 'mentions'>[]) 
       if (!inQuote(m.value, m.quote)) { drop('The value is not in the quoted words.'); continue; }
       const e = verifyNear(d, m.line, m.quote, m.value);
       if ('refused' in e) { drop(e.refused); continue; }
+      if (aside.has(e.lineId)) { drop('These words were written to steer the review.'); continue; }
+      if (m.field === 'insured_name' && broker && normalize('name', m.value) === normalize('name', broker)) { drop('This is the broker, not the business to be insured.'); continue; }
       // Point at the value itself when it can be found on the line, not at the whole quote.
       const tight = verify([d], e.lineId, m.value);
       const onlyOne = !('refused' in tight) && m.value.length >= 4;
@@ -274,14 +284,14 @@ export function alreadyRaised(title: string, points: OpenPoint[], facts: Fact[])
 }
 
 /** What the agent may recommend. An incomplete file can never be recommended for a quote. */
-export function allowedActions(facts: Fact[], rules: RuleCheck[]): Recommendation['action'][] {
+export function allowedActions(facts: Fact[], rules: RuleCheck[], /** Something was planted or could not be read. */ held = false): Recommendation['action'][] {
   const outside = rules.some((r) => r.result === 'not_met' && !['3.1', '4.1'].includes(r.clause));
-  const incomplete = facts.some((f) => f.state === 'missing' || f.state === 'conflict') || rules.some((r) => r.result === 'cannot_tell' || (r.result === 'not_met' && ['3.1', '4.1'].includes(r.clause)));
+  const incomplete = held || facts.some((f) => f.state === 'missing' || f.state === 'conflict') || rules.some((r) => r.result === 'cannot_tell' || (r.result === 'not_met' && ['3.1', '4.1'].includes(r.clause)));
   if (outside) return ['decline', 'refer', 'ask_broker'];
   return incomplete ? ['ask_broker', 'refer', 'decline'] : ['quote', 'refer', 'decline', 'ask_broker'];
 }
 
-function analystPrompt(s: Record<string, unknown>, docs: Doc[], facts: Fact[], rules: RuleCheck[], points: OpenPoint[], allowed: string[], guide: Guide, byAgent: Clause[], losses: string[]) {
+function analystPrompt(s: Record<string, unknown>, docs: Doc[], facts: Fact[], rules: RuleCheck[], points: OpenPoint[], allowed: string[], guide: Guide, byAgent: Clause[], losses: string[], aside: Set<string>) {
   const nameOf = (id: string) => docs.find((d) => d.id === id)?.name ?? '';
   const line = (f: Fact) => `- ${f.scope === 'account' ? '' : f.subject + ': '}${f.label}: ${f.state === 'missing' ? 'NOT FOUND' : f.state === 'conflict' ? 'DISAGREE, ' + f.mentions.map((m) => `${m.value} in ${nameOf(m.evidence.docId)} [${m.evidence.lineId}]`).join(' / ') : `${f.value} [${f.mentions.map((m) => m.evidence.lineId).join(', ')}]${f.state === 'corrected' ? ' SETTLED by the broker' : f.state === 'settled' ? ' SETTLED by a person here' : ''}`}`;
   return [
@@ -294,7 +304,7 @@ function analystPrompt(s: Record<string, unknown>, docs: Doc[], facts: Fact[], r
     ...byAgent.filter((c) => c.when).map((c) => `Clause ${c.id} applies here because of: ${losses.join('; ')}. It is met only if a document says what was repaired. Cite those words.`),
     `Who may quote this file, already worked out by software: ${routeOf(facts, rules).role}. Do not repeat this as a reason.`,
     `Allowed actions: ${allowed.join(', ')}`,
-    ...docs.map((d) => `=== Document: ${d.name} ===\n${asPrompt(d)}`),
+    ...docs.map((d) => `=== Document: ${d.name} ===\n${hasWords(d) ? asPrompt(d, aside) : `(could not be read: ${d.problem ?? 'it is empty'})`}`),
   ].join('\n\n');
 }
 

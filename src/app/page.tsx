@@ -16,7 +16,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<{ 
   const groups = GROUPS.map((g) => ({ title: g.title, rows: (all ? files : mine).filter((f) => g.has.includes(f.status)).map((f) => ({ id: f.id, insured: f.insured, broker: f.broker, why: f.why, value: f.value, needs: f.needs, owner: f.owner && (f.owner.id === user.id ? 'You' : f.owner.name), age: ago(f.receivedAt), late: f.late, alsoFrom: f.alsoFrom })) }));
   return (
     <main className="queue">
-      <h1>Submissions</h1>
+      <div className="head"><h1>Submissions</h1>{user.role !== 'compliance' && <Link className="go" href="/new">Add a submission</Link>}</div>
       <p className="lede">Oldest first in every group. Nothing is scored or hidden.{late > 0 && ` ${late} ${late === 1 ? 'has' : 'have'} been here for more than a day.`}</p>
       {stuck > 0 && <p className="lede"><Link href="/policy-system">{stuck} {stuck === 1 ? 'decision is' : 'decisions are'} waiting to reach the policy system</Link></p>}
       {user.role !== 'compliance' && <nav className="tabs" aria-label="Whose submissions"><Link href="/" aria-current={!all ? 'page' : undefined}>For you <span>{mine.length}</span></Link><Link href="/?view=all" aria-current={all ? 'page' : undefined}>Everyone <span>{files.length}</span></Link></nav>}

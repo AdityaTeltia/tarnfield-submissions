@@ -160,3 +160,11 @@ create table if not exists standin_policies (
 );
 create table if not exists standin_switch (only_row boolean primary key default true check (only_row), offline boolean not null default false);
 insert into standin_switch default values on conflict do nothing;
+
+-- A file we could not read, or not in full, is kept with the reason. It is never dropped quietly.
+alter table documents drop constraint if exists documents_format_check;
+alter table documents add constraint documents_format_check check (format in ('email','pdf','xlsx','other'));
+alter table documents add column if not exists problem text;
+
+-- Calls to Lyzr per day, so a busy or malicious day has a known largest cost.
+create table if not exists agent_calls (day date primary key, calls int not null);

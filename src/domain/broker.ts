@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from '@/db';
 import { appendEvent } from '@/db/events';
-import { readDocument, sha256 } from '@/docs/read';
+import { sha256 } from '@/docs/read';
 import { Refused } from './decide';
 import { promises } from './promises';
-import { formatOf } from './receive';
-import type { DocFormat, Prepared, User } from './types';
+import { readAll } from './receive';
+import type { Prepared, User } from './types';
 
 export type AskInput = { submissionId: string; runId: string; version: number; subject: string; body: string; promisesAccepted: boolean };
 
@@ -47,26 +47,24 @@ export type Reply = { submissionId: string; from: string; address: string; subje
  * A reply to a decided file is kept and noted, but never reopens the decision by itself.
  */
 export async function receiveReply(r: Reply): Promise<'filed' | 'filed after the decision' | 'already there'> {
-  const files = [{ name: 'Broker reply', format: 'email' as DocFormat, bytes: new TextEncoder().encode(r.body) as Uint8Array }];
-  for (const a of r.attachments) { const f = formatOf(a.name, a.bytes); if (!f) throw new Error(`${a.name} is not a PDF or Excel file.`); files.push({ name: a.name, format: f, bytes: a.bytes }); }
   return sql.begin(async (tx) => {
     const [s] = await tx`select version, status from submissions where id = ${r.submissionId} for update`;
     if (!s) throw new Error('No such submission.');
     const had = await tx`select sha256, name, ordinal from documents where submission_id = ${r.submissionId}`;
-    const fresh = files.map((f) => ({ ...f, sha: sha256(f.bytes) })).filter((f) => !had.some((h) => h.sha256 === f.sha));
-    if (!fresh.length) return 'already there' as const;
-    let n = Math.max(...had.map((h) => h.ordinal as number));
+    const isNew = (b: Uint8Array) => !had.some((h) => h.sha256 === sha256(b));
+    const attached = r.attachments.filter((a) => isNew(a.bytes)), letterIsNew = isNew(new TextEncoder().encode(r.body));
+    if (!attached.length && !letterIsNew) return 'already there' as const;
+    // Numbered as if the letter were there, so a repeated letter only leaves a gap.
+    const fresh = (await readAll('Broker reply', r.body, attached, Math.max(...had.map((h) => h.ordinal as number)) + 1)).filter((f) => f.format !== 'email' || letterIsNew);
     const replies = had.filter((h) => (h.name as string).startsWith('Broker reply')).length;
     for (const f of fresh) {
-      n += 1;
       const name = f.format === 'email' && replies ? `Broker reply ${replies + 1}` : f.name;
-      const pages = await readDocument(n, f.format, f.bytes);
-      await tx`insert into documents (id, submission_id, ordinal, name, format, sha256, bytes, pages, version) values (${`${r.submissionId}-${n}`}, ${r.submissionId}, ${n}, ${name}, ${f.format}, ${f.sha}, ${Buffer.from(f.bytes)}, ${tx.json(pages as never)}, ${s.version + 1})`;
+      await tx`insert into documents (id, submission_id, ordinal, name, format, sha256, bytes, pages, problem, version) values (${`${r.submissionId}-${f.ordinal}`}, ${r.submissionId}, ${f.ordinal}, ${name}, ${f.format}, ${f.sha}, ${Buffer.from(f.bytes)}, ${tx.json(f.pages as never)}, ${f.problem}, ${s.version + 1})`;
     }
     await tx`insert into messages (id, submission_id, direction, subject, body) values (${`msg_${randomUUID().slice(0, 12)}`}, ${r.submissionId}, 'in', ${r.subject}, ${r.body})`;
     const late = s.status === 'decided';
     if (!late) await tx`update submissions set version = version + 1, status = 'new' where id = ${r.submissionId}`;
-    await appendEvent(tx, r.submissionId, `broker:${r.address}`, 'broker_replied', { from: r.from, subject: r.subject, body: r.body, documents: fresh.map((f) => ({ name: f.name, sha256: f.sha })), afterDecision: late });
+    await appendEvent(tx, r.submissionId, `broker:${r.address}`, 'broker_replied', { from: r.from, subject: r.subject, body: r.body, documents: fresh.map((f) => ({ name: f.name, sha256: f.sha, problem: f.problem ?? undefined })), afterDecision: late });
     return late ? ('filed after the decision' as const) : ('filed' as const);
   });
 }

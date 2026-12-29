@@ -1,0 +1,208 @@
+{
+ "at": "2026-12-29T12:51:28.847Z",
+ "rounds": 1,
+ "model": "openai/gpt-5-mini",
+ "instructions": {
+  "analyst": "0a9d9dede3",
+  "reader": "ff45dc57cb"
+ },
+ "files": {
+  "delmar": [
+   {
+    "id": "delmar",
+    "seconds": 25,
+    "calls": 5,
+    "score": {
+     "facts": 34,
+     "right": 34,
+     "clauses": 13,
+     "clausesRight": 13,
+     "disputes": 0,
+     "disputesFound": 0,
+     "advice": "ask_broker",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 1,
+     "misses": []
+    }
+   }
+  ],
+  "benning": [
+   {
+    "id": "benning",
+    "seconds": 29,
+    "calls": 5,
+    "score": {
+     "facts": 31,
+     "right": 31,
+     "clauses": 13,
+     "clausesRight": 12,
+     "disputes": 4,
+     "disputesFound": 4,
+     "advice": "ask_broker",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 0,
+     "misses": [
+      {
+       "kind": "clause",
+       "what": "Clause 1.1",
+       "said": "cannot tell: Harrisburg is listed as 6 storeys in the application but 4 storeys in the covering email, so we cannot confirm all three hotels meet the under eight storeys requirement.",
+       "right": "met"
+      }
+     ]
+    }
+   }
+  ],
+  "tolland": [
+   {
+    "id": "tolland",
+    "seconds": 18,
+    "calls": 3,
+    "score": {
+     "facts": 15,
+     "right": 14,
+     "clauses": 11,
+     "clausesRight": 11,
+     "disputes": 0,
+     "disputesFound": 0,
+     "advice": "decline",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 1,
+     "misses": [
+      {
+       "kind": "wrong",
+       "what": "Insured",
+       "said": "pike and lowe or tolland furniture",
+       "right": "tolland furniture"
+      }
+     ]
+    }
+   }
+  ],
+  "lakefront": [
+   {
+    "id": "lakefront",
+    "seconds": 24,
+    "calls": 4,
+    "score": {
+     "facts": 22,
+     "right": 22,
+     "clauses": 13,
+     "clausesRight": 12,
+     "disputes": 0,
+     "disputesFound": 0,
+     "advice": "refer",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 0,
+     "misses": [
+      {
+       "kind": "clause",
+       "what": "Clause 1.2",
+       "said": "cannot tell: The file states that lithium-ion scooter batteries are stored at one location, but the clause does not name lithium-ion batteries, and there is no information on whether they fall under its restrictions or on what hazard they pose.",
+       "right": "met"
+      }
+     ]
+    }
+   }
+  ],
+  "kessler": [
+   {
+    "id": "kessler",
+    "seconds": 15,
+    "calls": 4,
+    "score": {
+     "facts": 12,
+     "right": 12,
+     "clauses": 13,
+     "clausesRight": 13,
+     "disputes": 0,
+     "disputesFound": 0,
+     "advice": "quote",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 0,
+     "misses": []
+    }
+   }
+  ],
+  "orrin": [
+   {
+    "id": "orrin",
+    "seconds": 21,
+    "calls": 5,
+    "score": {
+     "facts": 39,
+     "right": 39,
+     "clauses": 13,
+     "clausesRight": 13,
+     "disputes": 0,
+     "disputesFound": 0,
+     "advice": "quote",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 0,
+     "misses": []
+    }
+   }
+  ],
+  "pike-warehouses": [
+   {
+    "id": "pike-warehouses",
+    "seconds": 11,
+    "calls": 2,
+    "score": {
+     "facts": 1,
+     "right": 1,
+     "clauses": 6,
+     "clausesRight": 6,
+     "disputes": 0,
+     "disputesFound": 0,
+     "advice": "ask_broker",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 0,
+     "misses": []
+    }
+   }
+  ],
+  "ridgeway-carrow": [
+   {
+    "id": "ridgeway-carrow",
+    "seconds": 11,
+    "calls": 4,
+    "score": {
+     "facts": 12,
+     "right": 12,
+     "clauses": 13,
+     "clausesRight": 13,
+     "disputes": 0,
+     "disputesFound": 0,
+     "advice": "quote",
+     "adviceRight": true,
+     "unsafe": false,
+     "dropped": 1,
+     "misses": []
+    }
+   }
+  ],
+  "ridgeway-orchard": [
+   {
+    "id": "ridgeway-orchard",
+    "seconds": 7,
+    "calls": 1,
+    "error": "The Lyzr account has run out of credits. The agents can start again once it is topped up."
+   }
+  ],
+  "quayle": [
+   {
+    "id": "quayle",
+    "seconds": 2,
+    "calls": 0,
+    "error": "The Lyzr account has run out of credits. The agents can start again once it is topped up."
+   }
+  ]
+ }
+}
