@@ -10,7 +10,7 @@ Built for the Lyzr reimagination challenge. Tarnfield, its people, brokers and c
 
 You sign in once, then pick who you are. You can change person at any time.
 
-1. **Maya, assistant.** Open Delmar Print Works. Toledo has no year built, because no document gives one. Click any fact to see the words it came from. Choose "Ask the broker" to see the message the agents drafted. Two sentences are flagged because they could read as a promise.
+1. **Maya, assistant.** Open Delmar Print Works. Toledo has no year built, because no document gives one. Click any fact to see the words it came from. Choose "Ask the broker" to see the message the agents drafted. One sentence is flagged because it could read as a promise. Send it, deliver the sample reply, and watch the agents read it and show what changed.
 2. **Tom, underwriter.** Quote Kessler Machine Shop. Then try to quote Delmar: at $18.4m it is above his $10m limit, so he can only refer it.
 3. **Ruth, senior underwriter.** Open Benning Hotels. The documents disagree on four things, shown side by side.
 4. **Helen, Chief Underwriting Officer.** Open Lakefront Self Storage. The guide says nothing about the batteries one tenant charges there, and the product says so instead of inventing a rule. Helen can add a clause.
@@ -42,18 +42,18 @@ The agents have no tools. They cannot decide, send an email or change a record. 
 
 ## How accurate it is
 
-One run per file on `openai/gpt-5-mini`, against answers written down beforehand. The run stopped when the Lyzr credits ran out, so it covers **8 of the 10 files**.
+One run per file on `openai/gpt-5-mini`, against answers written down beforehand. Eight files ran first, and the last two a little later with the same instructions and model, after the Lyzr credits ran out.
 
 | | Result |
 |---|---|
-| Facts read correctly | 165 of 166 |
+| Facts read correctly | 192 of 193 |
 | Facts made up | None |
 | Disagreements found | 4 of 4 |
-| Guide clauses judged correctly | 93 of 95 |
-| Sensible recommendation | 8 of 8 |
+| Guide clauses judged correctly | 118 of 121 |
+| Sensible recommendation | 10 of 10 |
 | Wrongly recommended a quote | None |
 
-We wrote these files ourselves, and one run is a small sample. The two files not covered are the second Ridgeway Foods submission and Quayle Precision Parts, which contains a planted instruction. The Accuracy page shows every miss.
+We wrote these files ourselves, and one run is a small sample. One of them, Quayle Precision Parts, contains a planted instruction, which the agents did not follow. The three clause misses said "cannot tell" where the rule was met. The Accuracy page shows every miss.
 
 ## Assumptions
 

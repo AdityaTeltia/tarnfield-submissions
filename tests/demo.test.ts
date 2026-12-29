@@ -19,7 +19,7 @@ describe('resetting the demo', () => {
     const m = await load(); seen.length = 0;
     expect(await m.resetDemo(null)).toBe(true); expect(seen).toEqual([]);
     const files = await m.openFiles(await user('tom')); expect(files).toHaveLength(10); expect(files.every((f) => f.facts.length > 0)).toBe(true);
-    expect(files.filter((f) => f.status === 'ready').map((f) => f.id).sort()).toEqual(['kessler', 'ridgeway-carrow']);
+    expect(files.filter((f) => f.status === 'ready').map((f) => f.id).sort()).toEqual(['kessler', 'orrin', 'ridgeway-carrow']);
     expect(files.find((f) => f.id === 'delmar')).toMatchObject({ why: expect.stringContaining('Year built not found for Toledo') });
   });
   it('gives the samples a recent date and keeps their order', async () => {
