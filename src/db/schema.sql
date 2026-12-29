@@ -1,0 +1,83 @@
+create table if not exists users (
+  id text primary key,
+  name text not null,
+  role text not null check (role in ('assistant','underwriter','senior','chief','compliance')),
+  authority_usd bigint -- null means no limit
+);
+
+create table if not exists submissions (
+  id text primary key,
+  insured text not null,
+  broker text not null,
+  broker_email text not null,
+  subject text not null,
+  received_at timestamptz not null,
+  -- Bumped whenever the file changes. A decision must name the version the person was looking at.
+  version int not null default 1,
+  status text not null default 'new' check (status in ('new','preparing','ready','needs_checking','waiting_broker','referred','decided','failed')),
+  referred_to text check (referred_to in ('senior','chief')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists documents (
+  id text primary key,
+  submission_id text not null references submissions(id),
+  ordinal int not null,
+  name text not null,
+  format text not null check (format in ('email','pdf','xlsx')),
+  sha256 text not null,
+  bytes bytea not null,
+  -- Numbered lines or cells with positions. This is what agents read and cite.
+  pages jsonb not null,
+  unique (submission_id, sha256)
+);
+
+create table if not exists runs (
+  id text primary key,
+  submission_id text not null references submissions(id),
+  submission_version int not null,
+  status text not null default 'running' check (status in ('running','done','failed')),
+  guide_version text not null,
+  error text,
+  result jsonb,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+
+-- One row per finished step, so a stopped run continues instead of starting again.
+create table if not exists run_steps (
+  run_id text not null references runs(id),
+  step text not null,
+  output jsonb not null,
+  agent jsonb,
+  ms int not null,
+  finished_at timestamptz not null default now(),
+  primary key (run_id, step)
+);
+
+create table if not exists agents (
+  key text primary key,
+  lyzr_id text not null,
+  version text not null,
+  model text not null,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists events (
+  submission_id text not null references submissions(id),
+  seq int not null,
+  at timestamptz not null,
+  actor text not null,
+  type text not null,
+  payload jsonb not null,
+  prev_hash text not null,
+  hash text not null,
+  primary key (submission_id, seq)
+);
+
+create or replace function events_are_append_only() returns trigger language plpgsql as $$
+begin raise exception 'events are append-only'; end $$;
+drop trigger if exists events_no_change on events;
+create trigger events_no_change before update or delete on events for each row execute function events_are_append_only();
+drop trigger if exists events_no_truncate on events;
+create trigger events_no_truncate before truncate on events for each statement execute function events_are_append_only();

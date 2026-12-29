@@ -1,0 +1,40 @@
+{
+  "name": "tarnfield-desk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "samples": "tsx scripts/make-samples.ts",
+    "db:setup": "tsx --env-file-if-exists=.env.local scripts/db-setup.ts",
+    "lyzr:setup": "tsx --env-file-if-exists=.env.local scripts/lyzr-setup.ts",
+    "prepare-file": "tsx --env-file-if-exists=.env.local scripts/prepare.ts",
+    "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "next": "^16.5.3",
+    "pdfjs-dist": "^6.5.438",
+    "postgres": "^4.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pdfkit": "^0.17.7",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "pdfkit": "^0.21.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

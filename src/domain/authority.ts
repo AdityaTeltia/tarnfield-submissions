@@ -1,0 +1,34 @@
+import { settledNumber } from './facts';
+import { usdShort } from './normalize';
+import type { Fact, Outcome, Prepared, Role, Route, RuleCheck, User } from './types';
+
+/** From the client: an underwriter quotes up to $10m, a senior up to $50m, and the chief above that. */
+export const QUOTE_LIMIT = { underwriter: 10_000_000, senior: 50_000_000 } as const;
+export const RANK: Record<Role, number> = { assistant: 0, compliance: 0, underwriter: 1, senior: 2, chief: 3 };
+export const ROLE_NAME: Record<Role, string> = { assistant: 'Underwriting assistant', underwriter: 'Underwriter', senior: 'Senior underwriter', chief: 'Chief Underwriting Officer', compliance: 'Compliance lead' };
+
+/** Who may quote this file. Value sets the level; any exception to the guide needs at least a senior, whatever the size. */
+export function routeOf(facts: Fact[], rules: RuleCheck[]): Route {
+  const because: string[] = [];
+  let role: Route['role'] = 'underwriter';
+  const raise = (to: Route['role'], why: string) => { because.push(why); if (RANK[to] > RANK[role]) role = to; };
+  const tiv = settledNumber(facts, 'account.total_insured_value');
+  if (tiv === null) raise('senior', 'The total insured value is not settled.');
+  else if (tiv > QUOTE_LIMIT.senior) raise('chief', `${usdShort(tiv)} is above a senior underwriter's ${usdShort(QUOTE_LIMIT.senior)}.`);
+  else if (tiv > QUOTE_LIMIT.underwriter) raise('senior', `${usdShort(tiv)} is above an underwriter's ${usdShort(QUOTE_LIMIT.underwriter)}.`);
+  for (const r of rules) if (r.result !== 'met') raise('senior', `Quoting now would be an exception to clause ${r.clause}, ${r.title.toLowerCase()}.`);
+  return { role, because };
+}
+
+/** Why this person may not take this decision, or null when they may. The server and the screen use the same function. */
+export function blocked(user: User, outcome: Outcome, p: Pick<Prepared, 'route'>, referredTo: 'senior' | 'chief' | null): string | null {
+  if (user.role === 'assistant') return 'Assistants prepare files. An underwriter decides.';
+  if (user.role === 'compliance') return 'Compliance reads every file but does not decide.';
+  if (referredTo && RANK[user.role] < RANK[referredTo]) return `This file has been referred. The ${ROLE_NAME[referredTo].toLowerCase()} decides it.`;
+  if (outcome === 'refer' && user.role === 'chief') return 'You hold the highest authority, so there is no one to refer this to.';
+  if (outcome === 'quote' && RANK[user.role] < RANK[p.route.role]) return `${p.route.because[0]} Refer it to the ${ROLE_NAME[p.route.role].toLowerCase()}.`;
+  return null;
+}
+
+/** Where a referral goes: one step up, or straight to whoever can quote it. */
+export const referTo = (user: User, route: Route): 'senior' | 'chief' => (user.role === 'senior' || route.role === 'chief' ? 'chief' : 'senior');

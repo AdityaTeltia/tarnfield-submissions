@@ -1,0 +1,73 @@
+import { Fragment } from 'react';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { firstBroken } from '@/db/events';
+import { eventsOf, getRun, getSubmission, listUsers } from '@/db/queries';
+import { ROLE_NAME } from '@/domain/authority';
+import type { Evidence, Fact, Role } from '@/domain/types';
+import { STATE_TEXT } from '@/ui/words';
+import { when } from '@/ui/time';
+import { requireUser } from '../../../session';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Record' };
+
+type Decision = { outcome: 'quote' | 'decline' | 'refer'; referredTo?: Role; reason: string; by: { name: string; role: Role; authorityUsd: number | null }; runId: string; guideVersion: string; recommended: string; followed: boolean; reliedOn: { facts: Pick<Fact, 'key' | 'label' | 'subject' | 'state' | 'value'>[]; points: { title: string }[] }; openPoints: string[]; documents: { name: string; sha256: string }[] };
+type PreparedEvent = { recommendation: { action: string }; factsFound: number; rejected: number; agents: { step: string; key: string; model: string; version: string }[] };
+const DID = { quote: 'decided to quote', decline: 'declined', refer: 'referred' } as const;
+const REC: Record<string, string> = { quote: 'Quote', decline: 'Decline', refer: 'Refer', ask_broker: 'Ask the broker before deciding' };
+
+/** Where a value was found, in words: the cell, the page, or just the email. */
+function source(d: Decision, e: Evidence) {
+  const n = Number(e.docId.split('-').at(-1));
+  const name = d.documents[n - 1]?.name ?? 'Unknown document';
+  return n === 1 ? name : `${name}, ${e.cell ? `cell ${e.cell}` : `page ${e.page}`}`;
+}
+
+export default async function Record({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
+  const { id } = await params;
+  const [s, events, users] = await Promise.all([getSubmission(id), eventsOf(id), listUsers()]);
+  if (!s) notFound();
+  const broken = firstBroken(events);
+  const decisions = events.filter((e) => e.type === 'decision');
+  const last = decisions.at(-1); const d = last?.payload as Decision | undefined;
+  const run = d ? await getRun(d.runId) : null;
+  const nameOf = (a: string) => (a === 'agents' ? 'Agents' : a.startsWith('broker:') ? s.broker : users.find((u) => u.id === a)?.name ?? a);
+  const say = (e: (typeof events)[number]) => {
+    if (e.type === 'received') { const n = (e.payload.documents as unknown[]).length - 1; return `Sent the submission with ${n} attachment${n === 1 ? '' : 's'}.`; }
+    if (e.type === 'prepared') { const p = e.payload as PreparedEvent; return `Read the file and found ${p.factsFound} facts. ${p.rejected ? `${p.rejected} statement${p.rejected > 1 ? 's were' : ' was'} dropped because the words could not be found. ` : ''}Recommended: ${REC[p.recommendation.action].toLowerCase()}.`; }
+    if (e.type === 'decision') { const x = e.payload as Decision; return `${x.outcome === 'refer' ? `Referred to the ${ROLE_NAME[x.referredTo!].toLowerCase()}` : x.outcome === 'quote' ? 'Decided to quote' : 'Declined'}. “${x.reason}”`; }
+    return e.type;
+  };
+  return (
+    <main className="record">
+      <nav><Link href={`/s/${id}`}>Back to the file</Link></nav>
+      <h1>{s.insured}</h1>
+      {d && last ? (
+        <>
+          <p className="verdict">{d.by.name}, {ROLE_NAME[d.by.role].toLowerCase()}, {DID[d.outcome]}{d.outcome === 'refer' ? ` this file to the ${ROLE_NAME[d.referredTo!].toLowerCase()}` : d.outcome === 'decline' ? ' this file' : ''} on {when(last.at)}.</p>
+          <dl>
+            <dt>Why</dt><dd className="reason">{d.reason}</dd>
+            <dt>What drove it</dt><dd><ul>{d.reliedOn.points.map((p) => <li key={p.title}>{p.title}</li>)}{d.reliedOn.facts.map((f) => <li key={f.key}>{f.subject ? `${f.subject}, ${f.label.toLowerCase()}` : f.label}: {f.value ?? STATE_TEXT[f.state].toLowerCase()}</li>)}</ul></dd>
+            <dt>What the agents recommended</dt><dd>{REC[d.recommended]}. {run?.result?.recommendation.summary} {d.followed ? '' : 'The person decided differently.'}</dd>
+            <dt>Still open at the time</dt><dd>{d.openPoints.length ? <ul>{d.openPoints.map((p) => <li key={p}>{p}</li>)}</ul> : 'Nothing.'}</dd>
+            <dt>Appetite guide</dt><dd>Version {d.guideVersion}</dd>
+          </dl>
+          <h2>Information used</h2>
+          <p>The facts as they stood when the decision was made.</p>
+          <table><thead><tr><th>Fact</th><th>Value</th><th>Found in</th></tr></thead><tbody>
+            {run?.result?.facts.map((f, i, all) => <Fragment key={f.key}>{f.subject && f.subject !== all[i - 1]?.subject && <tr className="group"><th colSpan={3} scope="colgroup">{f.scope === 'claim' ? `Claim, ${f.subject}` : f.subject}</th></tr>}<tr><td>{f.label}</td><td>{f.value ?? (f.state === 'conflict' ? [...new Set(f.mentions.map((m) => m.value))].join(' or ') : 'Not found')}</td><td>{[...new Set(f.mentions.map((m) => source(d, m.evidence)))].join('; ') || 'No document'}</td></tr></Fragment>)}
+          </tbody></table>
+          <h2>Documents</h2>
+          <table><thead><tr><th>Name</th><th>Fingerprint (SHA-256)</th></tr></thead><tbody>{d.documents.map((x) => <tr key={x.sha256}><td>{x.name}</td><td className="hash">{x.sha256}</td></tr>)}</tbody></table>
+        </>
+      ) : <p className="verdict">No decision has been made on this file yet.</p>}
+      <h2>What happened</h2>
+      <ol className="events">{events.map((e) => <li key={e.seq}><time>{when(e.at)}</time><b>{nameOf(e.actor)}</b><span>{say(e)}</span>
+        {e.type === 'prepared' && <small>{[...new Map((e.payload as PreparedEvent).agents.map((a) => [a.key, a])).values()].map((a) => `${a.key === 'reader' ? 'Reader' : 'Analyst'}: ${a.model}, instructions ${a.version}`).join('. ')}</small>}
+      </li>)}</ol>
+      <p className={broken ? 'seal bad' : 'seal'}>{broken ? `Entry ${broken} does not match the ones around it. This record has been altered.` : `All ${events.length} entries were checked just now and none has been altered.`}</p>
+    </main>
+  );
+}

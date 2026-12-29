@@ -1,0 +1,124 @@
+'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, useTransition } from 'react';
+import { decideAction } from '@/app/actions';
+import { claimsOf, locationsOf } from '@/domain/facts';
+import type { Doc, Evidence, Fact, Outcome, Prepared } from '@/domain/types';
+import { DocView } from './DocView';
+import { Plots } from './Plots';
+import { RULE_TEXT, STATE_TEXT } from './words';
+
+type Props = {
+  submission: { id: string; insured: string; broker: string; version: number; status: string; waited: string; referredTo: string | null };
+  docs: Doc[]; prepared: Prepared | null; run: { id: string; status: string; error: string | null } | null;
+  stops: Record<Outcome, string | null> | null; referTarget: string;
+};
+const ADVICE = { quote: 'Quote this', decline: 'Decline this', refer: 'Refer this', ask_broker: 'Ask the broker first' } as const;
+const VERB = { quote: 'Quote', decline: 'Decline', refer: 'Refer' } as const;
+
+export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget }: Props) {
+  const [docId, setDocId] = useState(docs[0].id);
+  const [marks, setMarks] = useState<Evidence[]>([]);
+  const [view, setView] = useState('Account');
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const show = (e: Evidence[]) => { if (!e.length) return; setMarks(e); setDocId(e[0].docId); };
+  const toggle = (k: string) => setPicked((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
+  const done = s.status === 'decided';
+  const groups = p ? ['Account', ...locationsOf(p.facts), ...(claimsOf(p.facts).length ? ['Claims'] : []), 'Guide'] : [];
+  const inView = (f: Fact) => (view === 'Account' ? f.scope === 'account' : view === 'Claims' ? f.scope === 'claim' : f.scope === 'location' && f.subject === view);
+
+  return (
+    <main className="desk">
+      <div className="work">
+        <div className="title"><h1>{s.insured}</h1><p>{s.broker}. {done ? 'Decided.' : `Received ${s.waited} ago.`} {s.referredTo && !done && `Referred to the ${s.referredTo.toLowerCase()}. `}<Link href={`/s/${s.id}/record`}>Record</Link></p></div>
+        {!p ? <Reading id={s.id} docs={docs} run={run} /> : (
+          <>
+            <Plots facts={p.facts} active={view} onPick={setView} />
+            <section className="points"><h2>{p.openPoints.length ? 'What stands between you and a decision' : 'Nothing is open on this file'}</h2>
+              <ul>{p.openPoints.map((o) => (
+                <li key={o.id} className={o.kind}>
+                  {outcome && <input type="checkbox" aria-label={`This drove the decision: ${o.title}`} checked={picked.includes(o.id)} onChange={() => toggle(o.id)} />}
+                  <div><b>{o.title}</b><p>{o.why}</p>{o.evidence.length > 0 && <button className="link" onClick={() => show(o.evidence)}>{o.evidence.length > 1 ? 'Show the words' : 'Show where'}</button>}</div>
+                </li>))}</ul>
+            </section>
+            <section className="facts">
+              <div className="tabs" role="tablist">{groups.map((g) => <button key={g} role="tab" aria-selected={view === g} onClick={() => setView(g)}>{g}</button>)}</div>
+              {view === 'Guide' ? (
+                <table><tbody>{p.rules.map((r) => <tr key={r.clause} className={r.result}><th>{r.clause} {r.title}</th><td>{r.evidence.length ? <button className="value" onClick={() => show(r.evidence)}>{r.why}</button> : r.why}</td><td className="state">{RULE_TEXT[r.result]}</td></tr>)}</tbody></table>
+              ) : (
+                <table><tbody>{p.facts.filter(inView).map((f) => (
+                  <tr key={f.key} className={f.state}>
+                    {outcome && <td className="pick"><input type="checkbox" aria-label={`This drove the decision: ${f.label}`} checked={picked.includes(f.key)} onChange={() => toggle(f.key)} /></td>}
+                    <th>{f.label}{view === 'Claims' && claimsOf(p.facts).length > 1 && <small>{f.subject}</small>}</th>
+                    <td>{f.state === 'missing' ? 'Nobody has told us' : f.state === 'conflict' ? f.mentions.map((m, i) => <button key={i} className="value" onClick={() => show([m.evidence])}>{m.value}</button>) : <button className="value" onClick={() => show(f.mentions.map((m) => m.evidence))}>{f.value}</button>}</td>
+                    <td className="state">{STATE_TEXT[f.state]}</td>
+                  </tr>))}</tbody></table>
+              )}
+            </section>
+            {p.brokerDraft && !done && <section className="draft"><h2>Message to the broker, ready to check</h2><p className="subject">{p.brokerDraft.subject}</p><pre>{p.brokerDraft.body}</pre></section>}
+            {!done && stops && <Decide {...{ s, p, runId: run!.id, stops, referTarget, outcome, setOutcome, picked }} show={show} />}
+          </>
+        )}
+      </div>
+      <DocView docs={docs} docId={docId} onDoc={(d) => { setDocId(d); }} marks={marks} kinds={p?.docKinds} />
+    </main>
+  );
+}
+
+function Decide({ s, p, runId, stops, referTarget, outcome, setOutcome, picked, show }: { s: Props['submission']; p: Prepared; runId: string; stops: Record<Outcome, string | null>; referTarget: string; outcome: Outcome | null; setOutcome: (o: Outcome | null) => void; picked: string[]; show: (e: Evidence[]) => void }) {
+  const [reason, setReason] = useState(''); const [error, setError] = useState(''); const [busy, start] = useTransition(); const router = useRouter();
+  const r = p.recommendation; const nobody = stops.quote && stops.decline && stops.refer;
+  const send = () => start(async () => {
+    setError('');
+    const res = await decideAction({ submissionId: s.id, runId, version: s.version, outcome, reason, reliedOn: picked });
+    if ('error' in res) setError(res.error); else router.push(`/s/${s.id}/record`);
+  });
+  return (
+    <section className="decide" aria-label="Decision">
+      <div className="advice"><b>{ADVICE[r.action]}</b><p>{r.summary}</p>
+        <details><summary>Why the agents suggest this</summary><ul>{r.reasons.map((x) => <li key={x.text}>{x.text} {x.evidence.length > 0 && <button className="link" onClick={() => show(x.evidence)}>Show</button>}</li>)}</ul></details></div>
+      {nobody ? <p className="stop">{stops.decline}</p> : !outcome ? (
+        <><div className="choices">{(['quote', 'decline', 'refer'] as Outcome[]).map((o) => <button key={o} disabled={!!stops[o]} onClick={() => setOutcome(o)}>{VERB[o]}</button>)}</div>
+          {stops.quote && <p className="stop">{stops.quote}</p>}</>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <label htmlFor="reason">Why are you {{ quote: 'quoting', decline: 'declining', refer: `referring this to the ${referTarget}` }[outcome]}?</label>
+          <textarea id="reason" autoFocus rows={3} maxLength={2000} value={reason} onChange={(e) => { setReason(e.target.value); setError(''); }} />
+          <p>{picked.length ? `${picked.length} marked as driving this decision.` : 'Tick the open points or facts above that drove this.'}</p>
+          {error && <p className="problem" role="alert">{error}</p>}
+          <div className="choices"><button className="go" disabled={busy}>{busy ? 'Saving' : { quote: 'Quote', decline: 'Decline', refer: `Refer to ${referTarget}` }[outcome]}</button><button type="button" onClick={() => { setOutcome(null); setError(''); }}>Cancel</button></div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function Reading({ id, docs, run }: { id: string; docs: Doc[]; run: Props['run'] }) {
+  const router = useRouter(); const [steps, setSteps] = useState<string[]>([]); const [going, setGoing] = useState(run?.status === 'running'); const [error, setError] = useState(run?.status === 'failed' ? run.error : null);
+  useEffect(() => {
+    if (!going) return;
+    const t = setInterval(async () => {
+      const r = await fetch(`/api/submissions/${id}/status`).then((x) => x.json()).catch(() => null);
+      if (!r?.run) return;
+      setSteps(r.run.steps);
+      if (r.run.status === 'done') router.refresh();
+      if (r.run.status === 'failed') { setGoing(false); setError(r.run.error); }
+    }, 1500);
+    return () => clearInterval(t);
+  }, [going, id, router]);
+  const begin = async () => {
+    setError(null); setSteps([]);
+    const r = await fetch(`/api/submissions/${id}/prepare`, { method: 'POST' }).then((x) => x.json()).catch(() => ({ error: 'The server could not be reached.' }));
+    if (r.error) setError(r.error); else setGoing(true);
+  };
+  const all = [...docs.map((d) => ({ step: `read:${d.ordinal}`, text: `Read ${d.name}` })), { step: 'analyse', text: 'Compare, check the guide and draft' }];
+  return (
+    <section className="reading">
+      {error && <p className="problem" role="alert">Reading stopped. {error} Steps already finished are kept.</p>}
+      {going ? <><h2>The agents are reading this file</h2><ul>{all.map((a) => <li key={a.step} className={steps.includes(a.step) ? 'done' : ''}>{a.text}<span>{steps.includes(a.step) ? 'Done' : 'Working'}</span></li>)}</ul><p>You can read the documents yourself meanwhile.</p></>
+        : <><h2>{error ? 'Not finished' : 'Not read yet'}</h2><p>The agents will read all {docs.length} documents, compare them, check the appetite guide and prepare the file for a decision.</p><button className="go" onClick={begin}>{error ? 'Try again' : 'Prepare this file'}</button></>}
+    </section>
+  );
+}
