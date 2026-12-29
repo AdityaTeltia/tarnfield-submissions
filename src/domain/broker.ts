@@ -61,7 +61,7 @@ export async function receiveReply(r: Reply): Promise<'filed' | 'filed after the
       n += 1;
       const name = f.format === 'email' && replies ? `Broker reply ${replies + 1}` : f.name;
       const pages = await readDocument(n, f.format, f.bytes);
-      await tx`insert into documents (id, submission_id, ordinal, name, format, sha256, bytes, pages) values (${`${r.submissionId}-${n}`}, ${r.submissionId}, ${n}, ${name}, ${f.format}, ${f.sha}, ${Buffer.from(f.bytes)}, ${tx.json(pages as never)})`;
+      await tx`insert into documents (id, submission_id, ordinal, name, format, sha256, bytes, pages, version) values (${`${r.submissionId}-${n}`}, ${r.submissionId}, ${n}, ${name}, ${f.format}, ${f.sha}, ${Buffer.from(f.bytes)}, ${tx.json(pages as never)}, ${s.version + 1})`;
     }
     await tx`insert into messages (id, submission_id, direction, subject, body) values (${`msg_${randomUUID().slice(0, 12)}`}, ${r.submissionId}, 'in', ${r.subject}, ${r.body})`;
     const late = s.status === 'decided';

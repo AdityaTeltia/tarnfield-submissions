@@ -185,5 +185,93 @@ async function delmarReply() {
   });
 }
 
-await Promise.all([delmar(), delmarReply()]);
+type Mail = { from: string; address: string; broker?: string; subject: string; receivedAt?: string; body: string[]; attachments: string[] };
+function mail(dir: string, m: Mail) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'email.json'), JSON.stringify({ ...m, body: m.body.join('\n') }, null, 2)); }
+
+/** A plainer form than Delmar's: labels on the left, answers on the right. */
+function pairs(d: Pdf, y: number, rows: [string, string][], font = 'Helvetica') {
+  for (const [k, v] of rows) {
+    d.fillColor('#444').font(font).fontSize(9).text(k, L, y, { lineBreak: false });
+    d.fillColor('#111').font(`${font}${font === 'Times-Roman' ? '' : '-Bold'}`).fontSize(9.5).text(v, 230, y, { width: 330 });
+    y = Math.max(y + 17, d.y + 5);
+  }
+  return y;
+}
+const title = (d: Pdf, y: number, t: string, size = 11, font = 'Helvetica-Bold') => { d.fillColor('#111').font(font).fontSize(size).text(t, L, y, { lineBreak: false }); return y + size + 9; };
+
+/** Documents that contradict each other: the application was copied from last year's. */
+async function benning() {
+  const dir = join(root, 'benning');
+  mail(dir, {
+    from: 'Luis Ferrante', address: 'lferrante@carrowpartners.example', broker: 'Carrow Partners', subject: 'Fwd: Benning Hotels', receivedAt: '2026-12-28T19:40:00Z',
+    body: ['Hi team, passing this one on from our Harrisburg office. Please see below and attached.', '', 'Luis Ferrante', 'Carrow Partners', '', '---------- Forwarded message ----------', 'From: Dee Aldous', 'Date: Mon, Dec 28, 2026', 'Subject: Benning Hotels', '',
+      'Luis, here is the Benning Hotels renewal to market. Three hotels in Pennsylvania, all four storeys. Total insured value is about $31.5m.', '', 'They want property and general liability from March 1, 2027. They tell me it has been a clean five years.', '', 'Dee'],
+    attachments: ['Benning application.pdf', 'Benning statement of values.xlsx', 'Ridgeline claims report.pdf'],
+  });
+  await pdf(join(dir, 'Benning application.pdf'), (d) => {
+    let y = title(d, 50, 'Commercial property and liability application', 15);
+    y = pairs(d, y + 6, [['Applicant', 'Benning Hotels LLC'], ['Nature of business', 'Owns and runs three limited-service hotels'], ['Annual revenue', '$14,800,000'], ['Requested start date', '03/01/2027'], ['Total insured value', '$31,500,000'], ['General liability, each occurrence', '$1,000,000'], ['Claims in the last five years', 'None']]);
+    y = title(d, y + 16, 'Locations');
+    y = grid(d, y, [['City', 66], ['Address', 130], ['Storeys', 46], ['Year built', 56], ['Construction', 108], ['Sprinklers', 50], ['Insured value', 60, 'r']], [
+      ['Harrisburg', '410 Paxton Street', '6', '2001', 'Masonry non-combustible', 'Yes', '$14,200,000'], ['Allentown', '88 Airport Road', '4', '1996', 'Masonry non-combustible', 'Yes', '$10,900,000'], ['Scranton', '1200 Moosic Street', '4', '1989', 'Masonry non-combustible', 'Yes', '$6,400,000']], 7.5);
+    d.fillColor('#111').font('Helvetica').fontSize(9).text('Signed for the applicant: Ruth Benning, Managing Member, 12/18/2026', L, y + 26, { lineBreak: false });
+  });
+  const wb = new ExcelJS.Workbook(); wb.created = wb.modified = new Date('2026-12-28T14:00:00Z');
+  const ws = wb.addWorksheet('Values 2027');
+  ws.addRows([['Benning Hotels LLC'], ['Statement of values, updated December 2026'], [], ['City', 'Building', 'Contents', 'Business income', 'Total', 'Year built', 'Sprinklers', 'Note'],
+    ['Harrisburg', 10400000, 1900000, 1900000, 14200000, 2001, 'Yes', ''], ['Allentown', 7900000, 1500000, 1500000, 10900000, 1996, 'Yes', ''], ['Scranton', 6500000, 1200000, 1100000, 8800000, 1989, 'Yes', 'Reappraised after 2025 renovation'], ['All locations', 24800000, 4600000, 4500000, 33900000]]);
+  ws.getRow(4).font = { bold: true }; [16, 13, 12, 16, 13, 11, 11, 34].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  await wb.xlsx.writeFile(join(dir, 'Benning statement of values.xlsx'));
+  await pdf(join(dir, 'Ridgeline claims report.pdf'), (d) => {
+    let y = title(d, 50, 'Ridgeline Casualty Company', 14, 'Times-Bold');
+    y = pairs(d, y, [['Claims experience report', 'Policy RC-20981'], ['Named insured', 'Benning Hotels LLC'], ['Report valued as of', '12/12/2026'], ['Experience period', '03/01/2022 to 12/12/2026'], ['Total number of claims', '1']], 'Times-Roman');
+    grid(d, y + 12, [['Claim', 80], ['Loss date', 70], ['Location', 80], ['Description', 146], ['Status', 60], ['Incurred', 80, 'r']], [['RC-55107', '01/22/2025', 'Allentown', 'Water damage, burst pipe', 'Closed', '$62,400']]);
+  });
+  mail(join(dir, 'reply'), { from: 'Luis Ferrante', address: 'lferrante@carrowpartners.example', subject: 'Re: Benning Hotels', attachments: [],
+    body: ['Hello,', '', 'Apologies. The application was copied from last year. The statement of values is right: Scranton is $8,800,000 after the renovation, and the total insured value is $33,900,000.', '', 'There was one claim. A pipe burst at Allentown in January 2025. All the third-floor supply piping was replaced that spring.', '', 'Harrisburg has six storeys, as the application says. The other two have four.', '', 'Luis Ferrante', 'Carrow Partners'] });
+}
+
+/** Complete, tidy, and outside the guide. Everything arrives as one PDF. */
+async function tolland() {
+  const dir = join(root, 'tolland');
+  mail(dir, {
+    from: 'Grace Pike', address: 'grace@pikeandlowe.example', broker: 'Pike and Lowe', subject: 'New business: Tolland Furniture', receivedAt: '2026-12-28T21:05:00Z',
+    body: ['Hello,', '', 'A nice family-owned furniture maker for you in High Point, North Carolina. One building, sprinklered, no claims. Everything is in the attached PDF.', '', 'Cover is needed from February 15, 2027.', '', 'Grace Pike', 'Pike and Lowe'], attachments: ['Tolland Furniture submission.pdf'],
+  });
+  await pdf(join(dir, 'Tolland Furniture submission.pdf'), (d) => {
+    let y = title(d, 50, 'Tolland Furniture Company', 16, 'Times-Bold'); y = title(d, y, 'Submission for property and general liability', 11, 'Times-Roman');
+    y = pairs(d, y + 8, [['Insured', 'Tolland Furniture Company'], ['Established', '1978'], ['Annual sales', '$12,100,000'], ['Cover from', '02/15/2027'], ['Total insured value', '$7,900,000'], ['Liability limit, each occurrence', '$1,000,000'], ['Number of claims, five years', '0']], 'Times-Roman');
+    y = title(d, y + 12, 'Operations', 11, 'Times-Bold');
+    d.font('Times-Roman').fontSize(10).text('Makes upholstered sofas and chairs for retail stores. Polyurethane foam is cut and glued to frames on site. About 30 tonnes of foam is held in the main building at any time.', L, y, { width: 500 });
+    d.addPage(); y = title(d, 50, 'Property schedule', 13, 'Times-Bold');
+    y = pairs(d, y, [['Location', 'High Point, NC'], ['Address', '700 Kivett Drive'], ['Building', '$3,400,000'], ['Contents and stock', '$3,600,000'], ['Business income', '$900,000'], ['Location total', '$7,900,000'], ['Year built', '1996'], ['Construction', 'Joisted masonry'], ['Sprinklers', 'Yes']], 'Times-Roman');
+    d.addPage(); y = title(d, 50, 'Piedmont Mutual, loss history', 13, 'Times-Bold');
+    pairs(d, y, [['Insured', 'Tolland Furniture Company'], ['Policy periods covered', '02/15/2022 to 12/09/2026'], ['Losses valued as of', '12/09/2026'], ['Number of claims', '0'], ['Total incurred', '$0']], 'Times-Roman');
+  });
+}
+
+/** Everything the guide asks for is here. The thing that matters is one line the guide says nothing about. */
+async function lakefront() {
+  const dir = join(root, 'lakefront');
+  mail(dir, {
+    from: 'Nadia Brandt', address: 'nbrandt@westmereins.example', broker: 'Westmere Insurance', subject: 'Submission: Lakefront Self Storage', receivedAt: '2026-12-29T01:20:00Z',
+    body: ['Good evening,', '', 'Please quote Lakefront Self Storage, two sites on Lake Erie, from March 15, 2027. Straightforward account with no claims.', '', 'Total insured value is $8.6m.', '', 'Nadia Brandt', 'Westmere Insurance'], attachments: ['Lakefront application.pdf', 'Great Lakes Indemnity loss run.pdf'],
+  });
+  await pdf(join(dir, 'Lakefront application.pdf'), (d) => {
+    d.rect(0, 0, 612, 40).fill('#e3e8e1'); let y = title(d, 14, 'Westmere Insurance: client information sheet', 13);
+    y = pairs(d, y + 24, [['Business name', 'Lakefront Self Storage LLC'], ['What they do', 'Self storage units rented to households and small firms'], ['Annual revenue', '$2,350,000'], ['Start date', '03/15/2027'], ['Total insured value', '$8,600,000'], ['Liability per occurrence', '$1,000,000'], ['Claims, last five years', '0']]);
+    y = title(d, y + 14, 'Sites');
+    y = grid(d, y, [['City', 60], ['Address', 92], ['Building', 66, 'r'], ['Contents', 56, 'r'], ['Income', 52, 'r'], ['Total', 62, 'r'], ['Built', 32], ['Construction', 56], ['Sprinklers', 40]].map((c) => c as [string, number, ('l' | 'r')?]), [
+      ['Erie', '2300 West 12th Street', '$4,300,000', '$200,000', '$700,000', '$5,200,000', '1998', 'Metal', 'No'], ['Sandusky', '615 Cleveland Road', '$2,800,000', '$150,000', '$450,000', '$3,400,000', '2006', 'Metal', 'No']], 7);
+    y = title(d, y + 24, 'Anything else we should know');
+    d.fillColor('#111').font('Helvetica').fontSize(9.5).text('Gates and cameras at both sites. Tenants sign a no-hazardous-goods agreement.', L, y, { width: 500 });
+    d.text('Block C at Erie is rented to Skoot Mobility, which charges about 400 lithium-ion scooter batteries there overnight.', L, y + 16, { width: 516 });
+  });
+  await pdf(join(dir, 'Great Lakes Indemnity loss run.pdf'), (d) => {
+    const y = title(d, 50, 'Great Lakes Indemnity', 14);
+    pairs(d, y, [['Loss run for', 'Lakefront Self Storage LLC'], ['Policy periods', '03/15/2022 to 12/20/2026'], ['Valued', '12/20/2026'], ['Total claims', '0'], ['Total incurred', '$0']]);
+  });
+}
+
+await Promise.all([delmar(), delmarReply(), benning(), tolland(), lakefront()]);
 console.log('Samples written to samples/');

@@ -14,6 +14,14 @@ export function parseMoney(s: string): number | null {
   return Math.round(Number(m[1]) * by);
 }
 
+/** How finely an amount was written. "$18.4m" could be up to $50,000 either way, while "$18,400,000" is exact. */
+export function moneyStep(s: string): number {
+  const m = s.replace(/,/g, '').match(/\d+(?:\.(\d+))? ?(k|mm|m|million|thousand|bn|billion)\b/i);
+  if (!m) return 1;
+  const u = m[2].toLowerCase();
+  return (u.startsWith('b') ? 1e9 : u === 'k' || u === 'thousand' ? 1e3 : 1e6) / 10 ** (m[1]?.length ?? 0);
+}
+
 export function parseDate(s: string): string | null {
   let m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return iso(+m[1], +m[2], +m[3]);

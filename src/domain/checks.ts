@@ -1,5 +1,6 @@
-import { claimsOf, keyOf, locationsOf, settled, settledNumber } from './facts';
-import { GUIDE, LIMITS } from './guide';
+import { A_ROLE, tierFor } from './authority';
+import { claimsOf, keyOf, locationsOf, possible, settled, settledNumber } from './facts';
+import { FIRST_GUIDE, type Guide } from './guide';
 import { longDate, usd } from './normalize';
 import type { Evidence, Fact, OpenPoint, RuleCheck, RuleResult } from './types';
 
@@ -7,27 +8,33 @@ const DAY = 86_400_000;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
-/** Every rule that is arithmetic or a date is decided here, so the answer is the same every time. */
-export function runCodeRules(facts: Fact[]): RuleCheck[] {
+/** Every rule that is arithmetic or a date is decided here, so the answer is the same every time.
+ * When documents disagree, a rule is still answered if every value on file gives the same answer. */
+export function runCodeRules(facts: Fact[], guide: Guide = FIRST_GUIDE): RuleCheck[] {
+  const LIMITS = guide.limits;
   const get = (k: string) => facts.find((f) => f.key === k);
   const ev = (keys: string[]): Evidence[] => keys.flatMap((k) => get(k)?.mentions.slice(0, 2).map((m) => m.evidence) ?? []);
   const places = locationsOf(facts);
   const loc = (p: string, f: string) => keyOf('location', p, f);
   const out: RuleCheck[] = [];
   const rule = (clause: string, result: RuleResult, why: string, factKeys: string[]) =>
-    out.push({ clause, title: GUIDE.clauses.find((c) => c.id === clause)!.title, by: 'code', result, why, factKeys, evidence: ev(factKeys) });
+    out.push({ clause, title: guide.clauses.find((c) => c.id === clause)!.title, by: 'code', result, why, factKeys, evidence: ev(factKeys) });
 
-  const tiv = settledNumber(facts, 'account.total_insured_value');
-  rule('2.1', tiv === null ? 'cannot_tell' : tiv <= LIMITS.totalMax ? 'met' : 'not_met',
-    tiv === null ? 'There is no settled total insured value.' : `The total is ${usd(tiv)} against a limit of ${usd(LIMITS.totalMax)}.`, ['account.total_insured_value']);
+  const under = (vs: number[], max: number): RuleResult => (!vs.length ? 'cannot_tell' : vs.every((v) => v <= max) ? 'met' : vs.every((v) => v > max) ? 'not_met' : 'cannot_tell');
+  const either = (vs: number[]) => list(vs.map(usd));
+  const tiv = possible(facts, 'account.total_insured_value');
+  rule('2.1', under(tiv, LIMITS.totalMax),
+    !tiv.length ? 'No total insured value was found.' : tiv.length > 1 ? (under(tiv, LIMITS.totalMax) === 'cannot_tell' ? `It depends which total is right: ${either(tiv)}.` : `The documents give ${either(tiv)}. The answer is the same for each, against a limit of ${usd(LIMITS.totalMax)}.`)
+      : `The total is ${usd(tiv[0])} against a limit of ${usd(LIMITS.totalMax)}.`, ['account.total_insured_value']);
 
-  const totals = places.map((p) => ({ p, v: settledNumber(facts, loc(p, 'location_total')) }));
-  const over = totals.filter((t) => t.v !== null && t.v > LIMITS.locationMax);
-  const unknown = totals.filter((t) => t.v === null);
-  rule('2.2', over.length ? 'not_met' : unknown.length || !places.length ? 'cannot_tell' : 'met',
-    over.length ? `${list(over.map((t) => t.p))} ${over.length > 1 ? 'are' : 'is'} over ${usd(LIMITS.locationMax)}.`
-      : !places.length ? 'No locations were found.' : unknown.length ? `There is no settled value for ${list(unknown.map((t) => t.p))}.`
-      : `The largest is ${usd(Math.max(...totals.map((t) => t.v!)))}.`, places.map((p) => loc(p, 'location_total')));
+  const totals = places.map((p) => ({ p, v: possible(facts, loc(p, 'location_total')) }));
+  const over = totals.filter((t) => under(t.v, LIMITS.locationMax) === 'not_met');
+  const unknown = totals.filter((t) => !t.v.length);
+  const torn = totals.filter((t) => t.v.length > 1 && under(t.v, LIMITS.locationMax) === 'cannot_tell');
+  rule('2.2', over.length ? 'not_met' : unknown.length || torn.length || !places.length ? 'cannot_tell' : 'met',
+    torn.length && !over.length ? `It depends which value is right for ${list(torn.map((t) => t.p))}.` : over.length ? `${list(over.map((t) => t.p))} ${over.length > 1 ? 'are' : 'is'} over ${usd(LIMITS.locationMax)}.`
+      : !places.length ? 'No locations were found.' : unknown.length ? `No value was found for ${list(unknown.map((t) => t.p))}.`
+      : `The largest is ${usd(Math.max(...totals.flatMap((t) => t.v)))}.`, places.map((p) => loc(p, 'location_total')));
 
   const noYear = places.filter((p) => settled(facts, loc(p, 'year_built')) === null);
   const yearKeys = places.map((p) => loc(p, 'year_built'));
@@ -39,9 +46,9 @@ export function runCodeRules(facts: Fact[]): RuleCheck[] {
     old.length ? `${list(old)} ${old.length > 1 ? 'were' : 'was'} built before ${LIMITS.oldBuilding}. We need the roof, wiring and plumbing dates.`
       : noYear.length ? `This depends on the year built for ${list(noYear)}.` : !places.length ? 'No locations were found.' : `No building is older than ${LIMITS.oldBuilding}.`, yearKeys);
 
-  const big = totals.filter((t) => t.v !== null && t.v > LIMITS.sprinklersOver);
-  const dry = big.filter((t) => settled(facts, loc(t.p, 'sprinklers')) === 'no');
-  const unsure = big.filter((t) => { const s = settled(facts, loc(t.p, 'sprinklers')); return s === null || s === 'partial'; });
+  const big = totals.filter((t) => t.v.some((v) => v > LIMITS.sprinklersOver));
+  const dry = big.filter((t) => t.v.every((v) => v > LIMITS.sprinklersOver) && settled(facts, loc(t.p, 'sprinklers')) === 'no');
+  const unsure = big.filter((t) => !dry.includes(t) && settled(facts, loc(t.p, 'sprinklers')) !== 'yes');
   rule('3.3', dry.length ? 'not_met' : unsure.length || unknown.length || !places.length ? 'cannot_tell' : 'met',
     dry.length ? `${list(dry.map((t) => t.p))} is over ${usd(LIMITS.sprinklersOver)} and has no sprinklers.`
       : unsure.length ? `Sprinklers are not confirmed throughout at ${list(unsure.map((t) => t.p))}.`
@@ -73,9 +80,9 @@ export function runCodeRules(facts: Fact[]): RuleCheck[] {
       : stated !== null && stated !== claims.length ? `The broker states ${stated}, and details were found for ${claims.length}.` : 'The claims figures are not complete.',
     ['account.claims_count', ...claims.map((c) => keyOf('claim', c, 'claim_amount'))]);
 
-  const gl = settledNumber(facts, 'account.liability_limit');
-  rule('5.1', gl === null ? 'cannot_tell' : gl <= LIMITS.liabilityMax ? 'met' : 'not_met',
-    gl === null ? 'No liability limit was found.' : `${usd(gl)} was requested. We offer up to ${usd(LIMITS.liabilityMax)}.`, ['account.liability_limit']);
+  const gl = possible(facts, 'account.liability_limit');
+  rule('5.1', under(gl, LIMITS.liabilityMax),
+    !gl.length ? 'No liability limit was found.' : `${gl.map(usd).join(' or ')} was requested. We offer up to ${usd(LIMITS.liabilityMax)}.`, ['account.liability_limit']);
 
   const open = claims.filter((c) => /open|reopen/.test(settled(facts, keyOf('claim', c, 'claim_status')) ?? ''));
   const large = claims.filter((_, i) => (amounts[i] ?? 0) > LIMITS.referClaimOver);
@@ -86,6 +93,12 @@ export function runCodeRules(facts: Fact[]): RuleCheck[] {
     claims.flatMap((c) => [keyOf('claim', c, 'claim_status'), keyOf('claim', c, 'claim_amount')]));
   return out;
 }
+
+/** Claims that a "repairs after a loss" clause is about. An unknown cause or amount counts, because it might be. */
+export const bigFireOrWater = (facts: Fact[], guide: Guide) => claimsOf(facts).filter((c) => {
+  const cause = settled(facts, keyOf('claim', c, 'claim_cause')), amounts = possible(facts, keyOf('claim', c, 'claim_amount'));
+  return (!cause || /fire|smoke|water|flood|leak|pipe|burst|sprinkler/.test(cause)) && (!amounts.length || amounts.some((a) => a > guide.limits.repairsOver));
+});
 
 /** Sums that should add up. */
 export function sumProblems(facts: Fact[]): { title: string; why: string; factKeys: string[] }[] {
@@ -108,6 +121,19 @@ export function sumProblems(facts: Fact[]): { title: string; why: string; factKe
   return out;
 }
 
+/** What a disputed total comes down to: where the gap is, and whether it changes who may quote. */
+function aboutTheTotal(facts: Fact[]): string {
+  const vs = possible(facts, 'account.total_insured_value'), out: string[] = [];
+  if (vs.length === 2) {
+    const gap = Math.abs(vs[0] - vs[1]);
+    const torn = locationsOf(facts).map((p) => ({ p, v: possible(facts, keyOf('location', p, 'location_total')) })).filter((x) => x.v.length === 2);
+    if (torn.length && torn.reduce((a, x) => a + Math.abs(x.v[0] - x.v[1]), 0) === gap) out.push(`The whole ${usd(gap)} gap is at ${list(torn.map((x) => x.p))}.`);
+  }
+  const tiers = [...new Set(vs.map(tierFor))];
+  out.push(tiers.length === 1 ? `Whichever is right, quoting it needs ${A_ROLE[tiers[0]]}.` : 'It also decides who may quote this file.');
+  return out.join(' ');
+}
+
 const where = (f: Fact) => (f.scope === 'account' ? '' : ` for ${f.subject}`);
 
 /** Open points that follow from the facts and rules alone. The agent may add judgement points after these. */
@@ -118,7 +144,7 @@ export function codeOpenPoints(facts: Fact[], rules: RuleCheck[]): OpenPoint[] {
       const clause = f.field === 'year_built' ? ' Clause 3.1 asks for it before we quote.' : '';
       points.push({ kind: 'missing', title: `${f.label} not found${where(f)}`, why: `None of the documents give it.${clause}`, factKeys: [f.key], evidence: [] });
     }
-    if (f.state === 'conflict') points.push({ kind: 'conflict', title: `The documents disagree on ${f.label.toLowerCase()}${where(f)}`, why: [...new Set(f.mentions.map((m) => m.value))].join(' in one place, ') + ' in another.', factKeys: [f.key], evidence: f.mentions.map((m) => m.evidence) });
+    if (f.state === 'conflict') points.push({ kind: 'conflict', title: `The documents disagree on ${f.label.toLowerCase()}${where(f)}`, why: f.key === 'account.total_insured_value' ? aboutTheTotal(facts) : '', factKeys: [f.key], evidence: f.mentions.map((m) => m.evidence) });
   }
   for (const s of sumProblems(facts)) points.push({ kind: 'conflict', ...s, evidence: s.factKeys.flatMap((k) => facts.find((f) => f.key === k)?.mentions.slice(0, 1).map((m) => m.evidence) ?? []) });
   const covered = new Set(points.flatMap((p) => p.factKeys));

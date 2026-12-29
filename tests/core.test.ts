@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { allowedActions, alreadyRaised, checkMentions } from '@/agents/pipeline';
+import { allowedActions, alreadyRaised, checkMentions, withoutIds } from '@/agents/pipeline';
 import { canonical, firstBroken, type EventRow } from '@/db/events';
-import { inQuote, verify, verifyNear } from '@/docs/evidence';
+import { inQuote, verify, verifyNear, verifyOnce } from '@/docs/evidence';
 import { readDocument, UnreadableFile } from '@/docs/read';
 import { blocked, referTo, routeOf } from '@/domain/authority';
 import { codeOpenPoints, runCodeRules, sumProblems } from '@/domain/checks';
-import { buildFacts, type RawMention } from '@/domain/facts';
+import { buildFacts, sidesOf, type About, type RawMention } from '@/domain/facts';
 import { promises } from '@/domain/promises';
 import type { Scope } from '@/domain/fields';
 import { normalize, parseMoney } from '@/domain/normalize';
@@ -41,6 +41,13 @@ describe('proof', () => {
     expect(verify(docs, 'D9.1.1', 'Toledo')).toHaveProperty('refused');
     expect(inQuote('1974', 'Joisted masonry')).toBe(false);
   });
+  it('finds the line when the words are right and the number is wrong, but only if there is one such line', () => {
+    const d = (texts: string[]): Doc => ({ id: 'x-1', ordinal: 1, name: 'a', format: 'email', pages: [{ n: 1, label: 'Email', lines: texts.map((text, i) => ({ id: `D1.1.${i + 1}`, text })) }] });
+    expect(verifyOnce([d(['Hello', 'Commercial printing of labels'])], 'D1.1.1', 'Commercial printing')).toMatchObject({ lineId: 'D1.1.2' });
+    expect(verifyOnce([d(['Hello', 'Commercial printing', 'Commercial printing'])], 'D1.1.1', 'Commercial printing')).toHaveProperty('refused');
+    expect(verifyOnce([d(['Hello', 'Built 1974'])], 'D1.1.1', '1974')).toHaveProperty('refused');
+    expect(verifyOnce([d(['Hello', 'Commercial printing'])], 'D1.1.1', 'Commercial baking')).toHaveProperty('refused');
+  });
   it('drops an invented year built instead of showing it', () => {
     const toledo = docs[0].pages[0].lines.find((l) => l.text.includes('Toledo'))!;
     const r = checkMentions([docs[0]], [{ mentions: [{ scope: 'location', subject: 'Toledo', field: 'year_built', value: '1974', line: toledo.id, quote: '1974' }] }]);
@@ -72,6 +79,42 @@ describe('rules', () => {
   it('asks for repair dates on old buildings', () => expect(result(full([m('location', 'Dayton', 'year_built', '1969')]), '3.2')).toBe('cannot_tell'));
   it('does not treat a missing claims report as no claims', () => expect(result(full().filter((x) => !x.field.startsWith('claims_')), '4.1')).toBe('cannot_tell'));
   it('finds locations that do not add up to the total', () => expect(sumProblems(buildFacts([m('account', '', 'total_insured_value', '$9m'), m('location', 'Dayton', 'location_total', '$7m')]))[0].why).toContain('$2,000,000'));
+  it('answers a limit when every disputed value gives the same answer, and only then', () => {
+    const two = (a: string, b: string, clause: string) => result(full([m('account', '', 'total_insured_value', a, 'b')]).map((x) => (x.value === '$7,200,000' && x.field === 'total_insured_value' ? { ...x, value: b } : x)), clause);
+    expect([two('$31.5m', '$33.9m', '2.1'), two('$90m', '$110m', '2.1'), two('$110m', '$120m', '2.1')]).toEqual(['met', 'cannot_tell', 'not_met']);
+  });
+});
+
+describe('when documents disagree', () => {
+  const tiv = (v: string, doc: string) => m('account', '', 'total_insured_value', v, doc);
+  const get = (raw: RawMention[], about?: About, field = 'total_insured_value') => buildFacts(raw, about).find((x) => x.field === field)!;
+  const docs = [{ id: 'a', version: 1, kind: 'application' }, { id: 'b', version: 1, kind: 'claims_history' }, { id: 'r', version: 2, kind: 'supplement' }, { id: 'z', version: 4, kind: 'supplement' }];
+  it('does not call a rounded figure a disagreement', () => {
+    expect(get([tiv('$18.4m', 'a'), tiv('$18,412,000', 'b')])).toMatchObject({ state: 'agree', value: '$18,412,000' });
+    expect(get([tiv('$18.4m', 'a'), tiv('$18,460,000', 'b')]).state).toBe('conflict');
+  });
+  it('puts each value with the documents that give it', () => expect(sidesOf(get([tiv('$31.5m', 'a'), tiv('$33,900,000', 'b'), tiv('$31,500,000', 'c')])).map((s) => [s.value, s.mentions.map((x) => x.evidence.docId).sort()])).toEqual([['$31,500,000', ['a', 'c']], ['$33,900,000', ['b']]]));
+  it('lets a later reply settle it only by backing a value already on file', () => {
+    const was = [tiv('$31.5m', 'a'), tiv('$33.9m', 'b')];
+    expect(get([...was, tiv('$33,900,000', 'r')], { docs })).toMatchObject({ state: 'corrected', value: '$33,900,000' });
+    expect(get([...was, tiv('$35,000,000', 'r')], { docs }).state).toBe('conflict');
+  });
+  it('never lets a broker talk away what the claims report says', () => {
+    const n = (v: string, d: string) => m('account', '', 'claims_count', v, d);
+    expect(get([n('None', 'a'), n('1', 'b'), n('none', 'r')], { docs }, 'claims_count').state).toBe('conflict');
+    expect(get([n('None', 'a'), n('1', 'b'), n('one', 'r')], { docs }, 'claims_count')).toMatchObject({ state: 'corrected', norm: '1' });
+  });
+  it('keeps a person’s choice until a later document disputes it', () => {
+    const was = [tiv('$31.5m', 'a'), tiv('$33.9m', 'b')], settlements = [{ key: 'account.total_insured_value', norm: '33900000', version: 3 }];
+    expect(get(was, { docs, settlements })).toMatchObject({ state: 'settled', value: '$33,900,000' });
+    expect(get([...was, tiv('$33.9m', 'z')], { docs, settlements }).state).toBe('settled');
+    expect(get([...was, tiv('$31.5m', 'z')], { docs, settlements }).state).toBe('conflict');
+  });
+  it('says where the gap is, and routes by the larger figure', () => {
+    const f = buildFacts([tiv('$9.5m', 'a'), tiv('$11.9m', 'b'), m('location', 'Scranton', 'location_total', '$6.4m', 'a'), m('location', 'Scranton', 'location_total', '$8.8m', 'b')]);
+    expect(codeOpenPoints(f, []).find((p) => p.title.includes('total insured value'))!.why).toBe('The whole $2,400,000 gap is at Scranton. It also decides who may quote this file.');
+    expect(routeOf(f, []).because[0]).toContain('could be $11.9m');
+  });
 });
 
 describe('what a real agent got wrong', () => {
@@ -80,6 +123,17 @@ describe('what a real agent got wrong', () => {
     expect(promises('Hello Karen,\n\nWe need the year the Toledo building was built before we can quote. Please send the roof invoice too.')).toEqual([]);
   });
   it('spots wording that assumes there will be a policy', () => expect(promises('This helps us confirm the repair before we bind the policy.')).toHaveLength(1));
+  it('keeps the proven sentence of a description that runs over two lines, and never a city as an address', () => {
+    const quote = 'Makes sofas. Foam is cut on site. About 30 tonnes';
+    const d: Doc = { id: 'x-1', ordinal: 1, name: 'a', format: 'email', pages: [{ n: 1, label: 'Email', lines: [{ id: 'D1.1.1', text: quote }, { id: 'D1.1.2', text: 'of foam is held.' }] }] };
+    const r = checkMentions([d], [{ mentions: [{ scope: 'account', subject: '', field: 'business', value: `${quote} of foam is held.`, line: 'D1.1.1', quote }] }]);
+    expect(r.mentions.map((x) => x.value)).toEqual(['Makes sofas. Foam is cut on site.']);
+    expect(buildFacts([m('location', 'High Point', 'address', 'High Point, North Carolina')]).some((f) => f.field === 'address')).toBe(false);
+  });
+  it('takes our line ids out of anything a person reads, but not out of the citations', () => {
+    const a = withoutIds({ broker_message: { body: 'Is it $31,500,000 [D2.1.6] or $33,900,000 (D3.1.E8)?' }, rules: [{ cites: [{ line: 'D2.1.6', quote: '[D2.1.6]' }] }] } as never);
+    expect(a.broker_message.body).toBe('Is it $31,500,000 or $33,900,000?'); expect(a.rules[0].cites[0].line).toBe('D2.1.6');
+  });
   it('drops a point that repeats a missing fact', () => {
     const facts = buildFacts([m('location', 'Toledo', 'construction', 'Joisted masonry')]); const points = codeOpenPoints(facts, []);
     expect(alreadyRaised('Toledo year built missing', points, facts)).toBe(true);
@@ -114,6 +168,11 @@ describe('authority', () => {
     expect(blocked(who('senior'), 'quote', p('$1m', [rule]), null)).toBeNull();
   });
   it('sends a referral to someone who can act on it', () => { expect(referTo(who('underwriter'), p('$18.4m').route)).toBe('senior'); expect(referTo(who('underwriter'), p('$60m').route)).toBe('chief'); expect(referTo(who('senior'), p('$18.4m').route)).toBe('chief'); });
+  it('lets nobody quote while documents disagree, not even the chief', () => {
+    const route = routeOf(buildFacts([m('account', '', 'total_insured_value', '$5m', 'a'), m('account', '', 'total_insured_value', '$6m', 'b')]), []);
+    expect(blocked(who('chief'), 'quote', { route }, null)).toContain('Settle that before you quote'); expect(blocked(who('chief'), 'decline', { route }, null)).toBeNull();
+  });
+  it('sends what the guide does not cover to a senior, however small', () => expect(blocked(who('underwriter'), 'quote', { route: routeOf(buildFacts([m('account', '', 'total_insured_value', '$1m')]), [], [{ topic: 'Battery charging', why: '', evidence: [] }]) }, null)).toContain('does not cover this: Battery charging'));
   it('keeps a referred file out of the hands of whoever referred it', () => expect(blocked(who('underwriter'), 'decline', p('$1m'), 'senior')).toContain('referred'));
   it('does not route to a tier that cannot tell the value', () => expect(blocked(who('underwriter'), 'quote', { route: routeOf([], []) }, null)).toContain('not settled'));
   it('never lets an assistant or compliance decide', () => { for (const o of ['quote', 'decline', 'refer'] as const) for (const r of ['assistant', 'compliance'] as const) expect(blocked(who(r), o, p('$1m'), null)).toBeTruthy(); });

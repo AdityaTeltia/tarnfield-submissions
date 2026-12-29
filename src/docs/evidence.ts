@@ -48,6 +48,14 @@ export function verifyNear(doc: Doc, lineId: string, quote: string, value: strin
   return first;
 }
 
+/** The right words with the wrong line number. If a quote long enough to be telling is on exactly one line of the file, that line is the evidence. */
+export function verifyOnce(docs: Doc[], lineId: string, quote: string): Evidence | { refused: string } {
+  const first = verify(docs, lineId, quote);
+  if (!('refused' in first) || squash(quote).out.length < 12) return first;
+  const found = docs.flatMap((d) => d.pages.flatMap((p) => p.lines)).filter((l) => inQuote(quote, l.text));
+  return found.length === 1 ? verify(docs, found[0].id, quote) : first;
+}
+
 /** Boxes covering the squashed range [from, to) of a line. */
 function boxesFor(line: Line, from: number, to: number): Box[] {
   const boxes: Box[] = []; let pos = 0;

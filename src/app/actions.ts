@@ -7,6 +7,8 @@ import { executeRun, startRun } from '@/agents/pipeline';
 import { getSubmission, getUser } from '@/db/queries';
 import { askBroker, mayNotWrite, receiveReply } from '@/domain/broker';
 import { sampleReply } from '@/domain/demo';
+import { applyGuide, publishClause } from '@/domain/guides';
+import { settle } from '@/domain/settle';
 import { decide, Refused } from '@/domain/decide';
 import { requireUser, signIn, signOut } from './session';
 
@@ -45,6 +47,53 @@ export async function askAction(raw: unknown): Promise<{ error: string } | { ok:
     return { error: 'The message was not sent. Try again.' };
   }
   revalidatePath('/'); revalidatePath(`/s/${input.data.submissionId}`);
+  return { ok: true };
+}
+
+const SettleInput = z.object({ submissionId: z.string(), runId: z.string(), version: z.number().int(), reason: z.string().max(1000), picks: z.array(z.object({ key: z.string(), norm: z.string() })).max(50) });
+
+/** Saves which side is right, then has the agents check the file again. */
+export async function settleAction(raw: unknown): Promise<{ error: string } | { ok: true }> {
+  const user = await requireUser();
+  const input = SettleInput.safeParse(raw);
+  if (!input.success) return { error: 'That was not complete. Check it and try again.' };
+  try { await settle(user, input.data); } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    console.error(e);
+    return { error: 'That was not saved. Try again.' };
+  }
+  return checkAgain(input.data.submissionId);
+}
+
+export async function applyGuideAction(submissionId: string, version: number): Promise<{ error: string } | { ok: true }> {
+  const user = await requireUser();
+  try { await applyGuide(user, { submissionId: String(submissionId), version: Number(version) }); } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    console.error(e);
+    return { error: 'The check did not start. Try again.' };
+  }
+  return checkAgain(String(submissionId));
+}
+
+/** The change is already saved, so if the agents cannot start, the file simply waits with its "Prepare" button. */
+async function checkAgain(id: string): Promise<{ ok: true }> {
+  try { const runId = await startRun(id); after(() => executeRun(runId)); } catch (e) { console.error(e); }
+  revalidatePath('/'); revalidatePath(`/s/${id}`);
+  return { ok: true };
+}
+
+const ClauseInput = z.object({ base: z.string(), section: z.number().int(), title: z.string().max(80), text: z.string().max(1000), answers: z.object({ submissionId: z.string(), insured: z.string(), topic: z.string() }).nullable() });
+
+export async function publishClauseAction(raw: unknown): Promise<{ error: string } | { ok: true }> {
+  const user = await requireUser();
+  const input = ClauseInput.safeParse(raw);
+  if (!input.success) return { error: 'The clause was not complete. Check it and try again.' };
+  try { await publishClause(user, input.data); } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    console.error(e);
+    return { error: 'The new version was not published. Try again.' };
+  }
+  revalidatePath('/', 'layout');
   return { ok: true };
 }
 

@@ -17,6 +17,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         {user && (
           <header className="top">
             <Link href="/" className="brand">Tarnfield <span>Submissions</span></Link>
+            <Link href="/guide" className="nav">Appetite guide</Link>
             <form action={leaveSeat} className="who"><span><b>{user.name}</b> {ROLE_NAME[user.role]}</span><button className="link">Change person</button></form>
           </header>
         )}

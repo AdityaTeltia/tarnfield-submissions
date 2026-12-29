@@ -1,0 +1,11 @@
+{
+  "from": "Grace Pike",
+  "address": "grace@pikeandlowe.example",
+  "broker": "Pike and Lowe",
+  "subject": "New business: Tolland Furniture",
+  "receivedAt": "2026-12-28T21:05:00Z",
+  "body": "Hello,\n\nA nice family-owned furniture maker for you in High Point, North Carolina. One building, sprinklered, no claims. Everything is in the attached PDF.\n\nCover is needed from February 15, 2027.\n\nGrace Pike\nPike and Lowe",
+  "attachments": [
+    "Tolland Furniture submission.pdf"
+  ]
+}

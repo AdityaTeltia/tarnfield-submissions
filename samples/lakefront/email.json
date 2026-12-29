@@ -1,0 +1,12 @@
+{
+  "from": "Nadia Brandt",
+  "address": "nbrandt@westmereins.example",
+  "broker": "Westmere Insurance",
+  "subject": "Submission: Lakefront Self Storage",
+  "receivedAt": "2026-12-29T01:20:00Z",
+  "body": "Good evening,\n\nPlease quote Lakefront Self Storage, two sites on Lake Erie, from March 15, 2027. Straightforward account with no claims.\n\nTotal insured value is $8.6m.\n\nNadia Brandt\nWestmere Insurance",
+  "attachments": [
+    "Lakefront application.pdf",
+    "Great Lakes Indemnity loss run.pdf"
+  ]
+}

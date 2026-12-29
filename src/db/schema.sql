@@ -76,7 +76,7 @@ create table if not exists events (
 );
 
 create or replace function events_are_append_only() returns trigger language plpgsql as $$
-begin raise exception 'events are append-only'; end $$;
+begin raise exception '% are append-only', tg_table_name; end $$;
 drop trigger if exists events_no_change on events;
 create trigger events_no_change before update or delete on events for each row execute function events_are_append_only();
 drop trigger if exists events_no_truncate on events;
@@ -96,3 +96,28 @@ create table if not exists messages (
 
 -- When the agents last took up a run. Stops two people paying for the same reading at once.
 alter table runs add column if not exists claimed_at timestamptz not null default now();
+
+-- Which version of the file a document arrived with. 1 is the first email.
+alter table documents add column if not exists version int not null default 1;
+
+-- The appetite guide. A change is a new version, and old versions stay as they were, because decisions point at them.
+create table if not exists guides (
+  seq int generated always as identity unique,
+  version text primary key,
+  body jsonb not null,
+  published_by text references users(id),
+  at timestamptz not null default now()
+);
+drop trigger if exists guides_no_change on guides;
+create trigger guides_no_change before update or delete on guides for each row execute function events_are_append_only();
+
+-- Which side a person took when documents disagreed. The other side is never removed from the file.
+create table if not exists settlements (
+  submission_id text not null references submissions(id),
+  fact_key text not null,
+  version int not null,
+  norm text not null,
+  by_user text not null references users(id),
+  reason text not null,
+  primary key (submission_id, fact_key, version)
+);

@@ -1,10 +1,18 @@
 /** Tarnfield's appetite guide. A stand-in we wrote: the client's real guide would be loaded here, and versioned the same way. */
-export type Clause = { id: string; title: string; text: string; by: 'code' | 'agent' };
-export type Guide = { version: string; effective: string; clauses: Clause[] };
+export type Clause = { id: string; title: string; text: string; by: 'code' | 'agent'; /** Software decides whether the clause applies at all. The agent judges it only when it does. */ when?: 'big_fire_or_water_claim' };
+export type Limits = typeof LIMITS;
+export type Guide = {
+  version: string; effective: string; clauses: Clause[]; limits: Limits;
+  /** What this version added, who published it, and the question on a file that prompted it. */
+  added?: string[]; by?: string; answers?: { submissionId: string; insured: string; topic: string };
+};
+export const SECTIONS: Record<number, string> = { 1: 'Business', 2: 'Values', 3: 'Buildings', 4: 'Claims', 5: 'Limits', 6: 'Referrals' };
 
-export const LIMITS = { totalMax: 100_000_000, locationMax: 20_000_000, sprinklersOver: 10_000_000, oldBuilding: 1970, claimsYears: 5, claimsMaxAgeDays: 90, claimsMaxCount: 3, claimsMaxTotal: 250_000, liabilityMax: 1_000_000, referClaimOver: 100_000 };
+const LIMITS = { totalMax: 100_000_000, locationMax: 20_000_000, sprinklersOver: 10_000_000, oldBuilding: 1970, claimsYears: 5, claimsMaxAgeDays: 90, claimsMaxCount: 3, claimsMaxTotal: 250_000, repairsOver: 25_000, liabilityMax: 1_000_000, referClaimOver: 100_000 };
 
-export const GUIDE: Guide = {
+/** The version the product starts with. Always ask the database which one is in force. */
+export const FIRST_GUIDE: Guide = {
+  limits: LIMITS,
   version: '2026.4',
   effective: '2026-10-01',
   clauses: [
@@ -18,7 +26,7 @@ export const GUIDE: Guide = {
     { id: '3.3', by: 'code', title: 'Sprinklers', text: 'Any location with an insured value over $10,000,000 must have sprinklers.' },
     { id: '4.1', by: 'code', title: 'Five years of claims', text: 'We need five years of claims history up to the start date, on a report dated within 90 days of the start date.' },
     { id: '4.2', by: 'code', title: 'Claims experience', text: 'We do not quote where there have been more than three claims, or more than $250,000 of claims, in five years.' },
-    { id: '4.3', by: 'agent', title: 'Repairs after a loss', text: 'For any fire or water claim over $25,000, the file must say what was repaired. To quote, a statement from the broker is enough: the clause is met if there is one. An invoice or report is needed later, before cover starts, and its absence does not fail this clause.' },
+    { id: '4.3', by: 'agent', when: 'big_fire_or_water_claim', title: 'Repairs after a loss', text: 'For any fire or water claim over $25,000, the file must say what was repaired. To quote, a statement from the broker is enough: the clause is met if there is one. An invoice or report is needed later, before cover starts, and its absence does not fail this clause.' },
     { id: '5.1', by: 'code', title: 'Liability limit', text: 'We offer general liability up to $1,000,000 for each occurrence.' },
     { id: '6.1', by: 'code', title: 'Claims that must be referred', text: 'Refer any file with a claim that is still open, or a single claim over $100,000.' },
   ],

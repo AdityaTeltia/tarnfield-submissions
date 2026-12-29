@@ -1,5 +1,5 @@
 'use client';
-import { keyOf, locationsOf } from '@/domain/facts';
+import { keyOf, locationsOf, possible } from '@/domain/facts';
 import { usdShort } from '@/domain/normalize';
 import type { Fact } from '@/domain/types';
 
@@ -15,7 +15,8 @@ const WALLS: { test: RegExp; fill: string; name: string }[] = [
 export function Plots({ facts, active, onPick }: { facts: Fact[]; active: string; onPick: (place: string) => void }) {
   const places = locationsOf(facts);
   const get = (p: string, f: string) => facts.find((x) => x.key === keyOf('location', p, f));
-  const value = (p: string) => Number(get(p, 'location_total')?.mentions[0]?.norm ?? 0);
+  const values = (p: string) => possible(facts, keyOf('location', p, 'location_total'));
+  const value = (p: string) => Math.max(0, ...values(p));
   const max = Math.max(1, ...places.map(value));
   if (!places.length) return null;
   return (
@@ -39,7 +40,7 @@ export function Plots({ facts, active, onPick }: { facts: Fact[]; active: string
                 ? <><rect x="58" y={y + side / 2 - 11} width="44" height="21" fill="var(--paper)" /><text x="80" y={y + side / 2 + 4.5} textAnchor="middle" className="year">{year.value}</text></>
                 : <><rect x="54" y={y + side / 2 - 12} width="52" height="23" fill="var(--paper)" stroke="var(--alert)" strokeWidth="1.4" strokeDasharray="4 3" /><text x="80" y={y + side / 2 + 4.5} textAnchor="middle" className="year gap">Year?</text></>}
             </svg>
-            <span><b>{p}</b> {value(p) ? usdShort(value(p)) : ''}{problem && <i title="Something is not settled here" />}</span>
+            <span><b>{p}</b> {values(p).map(usdShort).join(' or ')}{problem && <i title="Something is not settled here" />}</span>
             <small>{built?.value ?? 'Construction not found'}</small>
           </button>
         );

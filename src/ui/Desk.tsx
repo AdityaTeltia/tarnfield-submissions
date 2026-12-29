@@ -2,12 +2,15 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
-import { decideAction } from '@/app/actions';
-import { claimsOf, locationsOf } from '@/domain/facts';
+import { applyGuideAction, decideAction } from '@/app/actions';
+import { claimsOf, locationsOf, sidesOf } from '@/domain/facts';
+import { fieldOf } from '@/domain/fields';
+import { display } from '@/domain/normalize';
 import type { Change, Doc, Evidence, Fact, Outcome, Prepared } from '@/domain/types';
 import { Ask, Waiting, type Sent } from './Ask';
 import { DocView } from './DocView';
 import { Plots } from './Plots';
+import { docNames, SettleForm, Sides } from './Settle';
 import { RULE_TEXT, STATE_TEXT } from './words';
 
 type Props = {
@@ -15,11 +18,13 @@ type Props = {
   docs: Doc[]; prepared: Prepared | null; run: { id: string; status: string; error: string | null } | null;
   stops: Record<Outcome, string | null> | null; referTarget: string;
   changes: Change[] | null; mayWrite: boolean; sent: Sent | null; canPlay: boolean;
+  cause: 'broker_replied' | 'settled' | 'guide_applied' | null; guide: { now: string; used: string };
 };
+const CHANGED = { broker_replied: 'What the broker’s reply changed', settled: 'What settling it changed', guide_applied: 'What the new guide changed' } as const;
 const ADVICE = { quote: 'Quote this', decline: 'Decline this', refer: 'Refer this', ask_broker: 'Ask the broker first' } as const;
 const VERB = { quote: 'Quote', decline: 'Decline', refer: 'Refer' } as const;
 
-export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget, changes, mayWrite, sent, canPlay }: Props) {
+export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget, changes, mayWrite, sent, canPlay, cause, guide }: Props) {
   const letter = useRef<HTMLTextAreaElement>(null);
   const [writing, setWriting] = useState(false);
   const [docId, setDocId] = useState(docs[0].id);
@@ -29,7 +34,10 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
   const [picked, setPicked] = useState<string[]>([]);
   const show = (e: Evidence[]) => { if (!e.length) return; setMarks(e); setDocId(e[0].docId); };
   const toggle = (k: string) => setPicked((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]));
+  const [sides, setSides] = useState<Record<string, string>>({});
   const done = s.status === 'decided';
+  const disputes = p?.facts.filter((f) => f.state === 'conflict') ?? [];
+  const canSettle = guide.now === guide.used && !done && !sent && mayWrite;
   const canAsk = !!p && !done && !sent && mayWrite;
   const write = () => { setWriting(true); setTimeout(() => { letter.current?.focus({ preventScroll: true }); letter.current?.closest('section')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); };
   const groups = p ? ['Account', ...locationsOf(p.facts), ...(claimsOf(p.facts).length ? ['Claims'] : []), 'Guide'] : [];
@@ -39,41 +47,55 @@ export function Desk({ submission: s, docs, prepared: p, run, stops, referTarget
     <main className="desk">
       <div className="work">
         <div className="title"><h1>{s.insured}</h1><p>{s.broker}. {done ? 'Decided.' : `Received ${s.waited} ago.`} {s.referredTo && !done && `Referred to the ${s.referredTo.toLowerCase()}. `}<Link href={`/s/${s.id}/record`}>Record</Link></p></div>
-        {!p ? <Reading id={s.id} docs={docs} run={run} /> : (
+        {!p ? <Reading id={s.id} docs={docs} run={run} cause={cause} /> : (
           <>
             <Plots facts={p.facts} active={view} onPick={setView} />
             {sent && <Waiting id={s.id} broker={s.broker} sent={sent} canPlay={canPlay && mayWrite} />}
-            {changes && <section className="changes"><h2>What the broker’s reply changed</h2>
-              {changes.length ? <ul>{changes.map((c) => <li key={c.what} className={c.good ? 'good' : 'bad'}><span>{c.what}</span>{c.evidence.length ? <button className="value" onClick={() => show(c.evidence.slice(-1))}>{c.now}</button> : <b>{c.now}</b>}<small>was {c.was}</small></li>)}</ul> : <p>Nothing on the file changed. Read the reply to see what the broker said.</p>}</section>}
+            {changes && <section className="changes"><h2>{CHANGED[cause ?? 'broker_replied']}</h2>
+              {changes.length ? <ul>{changes.map((c) => <li key={c.what} className={c.good ? 'good' : 'bad'}><span>{c.what}</span>{c.evidence.length ? <button className="value" onClick={() => show(c.evidence.slice(-1))}>{c.now}</button> : <b>{c.now}</b>}<small>was {c.was}</small></li>)}</ul> : <p>Nothing on the file changed.{cause === 'broker_replied' && ' Read the reply to see what the broker said.'}</p>}</section>}
             <section className="points"><h2>{p.openPoints.length ? 'What stands between you and a decision' : 'Nothing is open on this file'}</h2>
-              <ul>{p.openPoints.map((o) => (
+              <ul>{p.openPoints.map((o) => { const torn = o.kind === 'conflict' && o.factKeys.length === 1 ? disputes.find((f) => f.key === o.factKeys[0]) : undefined; return (
                 <li key={o.id} className={o.kind}>
                   {outcome && <input type="checkbox" aria-label={`This drove the decision: ${o.title}`} checked={picked.includes(o.id)} onChange={() => toggle(o.id)} />}
-                  <div><b>{o.title}</b><p>{o.why}</p>{o.evidence.length > 0 && <button className="link" onClick={() => show(o.evidence)}>{o.evidence.length > 1 ? 'Show the words' : 'Show where'}</button>}</div>
-                </li>))}</ul>
+                  <div><b>{o.title}</b>{o.why && <p>{o.why}</p>}{torn ? <Sides fact={torn} docs={docs} show={show} picked={sides[torn.key]} onPick={canSettle ? (n) => setSides((x) => ({ ...x, [torn.key]: n })) : undefined} /> : o.evidence.length > 0 && <button className="link" onClick={() => show(o.evidence)}>{o.evidence.length > 1 ? 'Show the words' : 'Show where'}</button>}</div>
+                </li>); })}</ul>
             </section>
             <section className="facts">
               <div className="tabs" role="tablist">{groups.map((g) => <button key={g} role="tab" aria-selected={view === g} onClick={() => setView(g)}>{g}</button>)}</div>
               {view === 'Guide' ? (
-                <table><tbody>{p.rules.map((r) => <tr key={r.clause} className={r.result}><th>{r.clause} {r.title}</th><td>{r.evidence.length ? <button className="value" onClick={() => show(r.evidence)}>{r.why}</button> : r.why}</td><td className="state">{RULE_TEXT[r.result]}</td></tr>)}</tbody></table>
+                <table><tbody>{p.rules.map((r) => <tr key={r.clause} className={r.result}><th>{r.clause} {r.title}</th><td>{r.evidence.length ? <button className="value" onClick={() => show(r.evidence)}>{r.why}</button> : r.why}</td><td className="state">{RULE_TEXT[r.result]}</td></tr>)}{p.gaps?.map((g) => <tr key={g.topic} className="not_covered"><th>No clause</th><td><button className="value" onClick={() => show(g.evidence)}>{g.topic}</button></td><td className="state">{RULE_TEXT.not_covered}</td></tr>)}</tbody></table>
               ) : (
                 <table><tbody>{p.facts.filter(inView).map((f) => (
                   <tr key={f.key} className={f.state}>
                     {outcome && <td className="pick"><input type="checkbox" aria-label={`This drove the decision: ${f.label}`} checked={picked.includes(f.key)} onChange={() => toggle(f.key)} /></td>}
                     <th>{f.label}{view === 'Claims' && claimsOf(p.facts).length > 1 && <small>{f.subject}</small>}</th>
-                    <td>{f.state === 'missing' ? 'Nobody has told us' : f.state === 'conflict' ? f.mentions.map((m, i) => <button key={i} className="value" onClick={() => show([m.evidence])}>{m.value}</button>) : <button className="value" onClick={() => show(f.mentions.map((m) => m.evidence))}>{f.value}</button>}</td>
+                    <td>{f.state === 'missing' ? 'Nobody has told us' : f.state === 'conflict' ? <Sides fact={f} docs={docs} show={show} /> : <Settled fact={f} docs={docs} show={show} />}</td>
                     <td className="state">{STATE_TEXT[f.state]}</td>
                   </tr>))}</tbody></table>
               )}
             </section>
             {canAsk && (p.brokerDraft || writing) && <Ask id={s.id} runId={run!.id} version={s.version} broker={s.broker} draft={p.brokerDraft} boxRef={letter} />}
-            {!done && stops && <Decide {...{ s, p, runId: run!.id, stops, referTarget, outcome, setOutcome, picked }} show={show} still={writing && canAsk} ask={canAsk && <button className={p.recommendation.action === 'ask_broker' ? 'go' : undefined} onClick={write}>Ask the broker</button>} waiting={!!sent} />}
+            {!done && !sent && guide.now !== guide.used ? <GuideChanged id={s.id} version={s.version} guide={guide} may={mayWrite} /> : Object.keys(sides).length > 0 ? <section className="decide" aria-label="Settle a disagreement"><SettleForm id={s.id} runId={run!.id} version={s.version} picks={sides} total={disputes.length} clear={() => setSides({})} /></section> : !done && stops && <Decide {...{ s, p, runId: run!.id, stops, referTarget, outcome, setOutcome, picked }} show={show} still={writing && canAsk} ask={canAsk && <button className={p.recommendation.action === 'ask_broker' ? 'go' : undefined} onClick={write}>Ask the broker</button>} waiting={!!sent} />}
           </>
         )}
       </div>
       <DocView docs={docs} docId={docId} onDoc={(d) => { setDocId(d); }} marks={marks} kinds={p?.docKinds} />
     </main>
   );
+}
+
+/** A value, and what else was said about it before it was corrected or settled. */
+function Settled({ fact: f, docs, show }: { fact: Fact; docs: Doc[]; show: (e: Evidence[]) => void }) {
+  const all = sidesOf(f), mine = all.find((x) => x.norm === f.norm), others = f.state === 'corrected' || f.state === 'settled' ? all.filter((x) => x !== mine) : [];
+  return <><button className="value" onClick={() => show((mine && others.length ? mine.mentions : f.mentions).map((m) => m.evidence))}>{f.value}</button>
+    {others.map((x) => <small key={x.norm}>Not <button className="value" onClick={() => show(x.mentions.map((m) => m.evidence))}>{display(fieldOf(f.scope, f.field)!.kind, x.value)}</button>, as in {docNames(docs, x.mentions.map((m) => m.evidence))}</small>)}</>;
+}
+
+function GuideChanged({ id, version, guide, may }: { id: string; version: number; guide: { now: string; used: string }; may: boolean }) {
+  const [error, setError] = useState(''); const [busy, start] = useTransition(); const router = useRouter();
+  const go = () => start(async () => { const r = await applyGuideAction(id, version); if ('error' in r) setError(r.error); else router.refresh(); });
+  return <section className="decide stale"><b>The appetite guide has changed</b><p>This file was checked against version {guide.used}. Version <Link href="/guide">{guide.now}</Link> is now in force, so it must be checked again before anyone decides.</p>
+    {may && <button className="go" onClick={go} disabled={busy}>{busy ? 'Starting' : 'Check it again'}</button>}{error && <p className="problem" role="alert">{error}</p>}</section>;
 }
 
 function Decide({ s, p, runId, stops, referTarget, outcome, setOutcome, picked, show, ask, waiting, still }: { still: boolean; ask: ReactNode; waiting: boolean; s: Props['submission']; p: Prepared; runId: string; stops: Record<Outcome, string | null>; referTarget: string; outcome: Outcome | null; setOutcome: (o: Outcome | null) => void; picked: string[]; show: (e: Evidence[]) => void }) {
@@ -104,7 +126,7 @@ function Decide({ s, p, runId, stops, referTarget, outcome, setOutcome, picked, 
   );
 }
 
-function Reading({ id, docs, run }: { id: string; docs: Doc[]; run: Props['run'] }) {
+function Reading({ id, docs, run, cause }: { id: string; docs: Doc[]; run: Props['run']; cause: Props['cause'] }) {
   const router = useRouter(); const [steps, setSteps] = useState<string[]>([]); const [going, setGoing] = useState(run?.status === 'running'); const [error, setError] = useState(run?.status === 'failed' ? run.error : null);
   useEffect(() => {
     if (!going) return;
@@ -126,7 +148,7 @@ function Reading({ id, docs, run }: { id: string; docs: Doc[]; run: Props['run']
   return (
     <section className="reading">
       {error && <p className="problem" role="alert">Reading stopped. {error} Steps already finished are kept.</p>}
-      {going ? <><h2>The agents are reading {docs.some((d) => d.name.startsWith('Broker reply')) ? 'the reply' : 'this file'}</h2><ul>{all.map((a) => <li key={a.step} className={steps.includes(a.step) ? 'done' : ''}>{a.text}<span>{steps.includes(a.step) ? 'Done' : 'Working'}</span></li>)}</ul><p>You can read the documents yourself meanwhile.</p></>
+      {going ? <><h2>{cause === 'broker_replied' ? 'The agents are reading the reply' : cause ? 'The agents are checking the file again' : 'The agents are reading this file'}</h2><ul>{all.map((a) => <li key={a.step} className={steps.includes(a.step) ? 'done' : ''}>{a.text}<span>{steps.includes(a.step) ? 'Done' : 'Working'}</span></li>)}</ul><p>You can read the documents yourself meanwhile.</p></>
         : <><h2>{error ? 'Not finished' : 'Not read yet'}</h2><p>The agents will read all {docs.length} documents, compare them, check the appetite guide and prepare the file for a decision.</p><button className="go" onClick={begin}>{error ? 'Try again' : 'Prepare this file'}</button></>}
     </section>
   );

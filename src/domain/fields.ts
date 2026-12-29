@@ -23,6 +23,7 @@ export const LOCATION_FIELDS = {
   year_built: { label: 'Year built', kind: 'year', required: true, help: 'year the building was built' },
   construction: { label: 'Construction', kind: 'text', required: true, exact: true, help: 'building construction type' },
   sprinklers: { label: 'Sprinklers', kind: 'yesno', required: true, help: 'whether the building has sprinklers' },
+  storeys: { label: 'Storeys', kind: 'count', help: 'number of storeys, stories or floors' },
   area: { label: 'Floor area', kind: 'count', help: 'floor area in square feet' },
 } satisfies Record<string, Field>;
 

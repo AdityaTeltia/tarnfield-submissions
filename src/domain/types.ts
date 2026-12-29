@@ -10,12 +10,13 @@ export type Piece = { text: string; box: Box };
 export type Line = { id: string; text: string; pieces?: Piece[]; cell?: string; context?: string };
 export type Page = { n: number; label: string; width?: number; height?: number; lines: Line[] };
 export type DocFormat = 'email' | 'pdf' | 'xlsx';
-export type Doc = { id: string; ordinal: number; name: string; format: DocFormat; pages: Page[] };
+export type Doc = { id: string; ordinal: number; name: string; format: DocFormat; pages: Page[]; /** The version of the file it arrived with. */ version?: number };
 
 /** Words that were checked to be in the document. */
 export type Evidence = { docId: string; page: number; lineId: string; quote: string; boxes?: Box[]; cell?: string };
 
-export type FactState = 'agree' | 'single' | 'conflict' | 'missing';
+/** `corrected`: documents disagreed and the broker's later word settled it. `settled`: a person chose. */
+export type FactState = 'agree' | 'single' | 'conflict' | 'missing' | 'corrected' | 'settled';
 export type Mention = { value: string; norm: string; evidence: Evidence };
 export type Fact = {
   key: string;
@@ -26,20 +27,25 @@ export type Fact = {
   state: FactState;
   /** Set only when the documents do not disagree. */
   value: string | null;
+  /** The settled value in comparable form. */
+  norm?: string | null;
   mentions: Mention[];
 };
+
+/** Something that matters on this file and that no clause of the guide speaks to. */
+export type Gap = { topic: string; why: string; evidence: Evidence[] };
 
 export type RuleResult = 'met' | 'not_met' | 'cannot_tell' | 'not_covered';
 export type RuleCheck = { clause: string; title: string; by: 'code' | 'agent'; result: RuleResult; why: string; evidence: Evidence[]; factKeys: string[] };
 
-export type OpenPoint = { id: string; title: string; why: string; kind: 'missing' | 'conflict' | 'rule' | 'judgement'; factKeys: string[]; evidence: Evidence[] };
+export type OpenPoint = { id: string; title: string; why: string; kind: 'missing' | 'conflict' | 'rule' | 'gap' | 'judgement'; factKeys: string[]; evidence: Evidence[] };
 
 export type Outcome = 'quote' | 'decline' | 'refer';
 export type Recommendation = { action: Outcome | 'ask_broker'; summary: string; reasons: { text: string; evidence: Evidence[] }[] };
 export type BrokerDraft = { subject: string; body: string; asks: string[] } | null;
 
 /** Who may quote this file, and why. Worked out by code. */
-export type Route = { role: 'underwriter' | 'senior' | 'chief'; because: string[] };
+export type Route = { role: 'underwriter' | 'senior' | 'chief'; because: string[]; /** Facts in dispute that must be settled before anyone quotes. */ unsettled?: string[] };
 
 /** One difference between two versions of a file. */
 export type Change = { what: string; was: string; now: string; good: boolean; evidence: Evidence[] };
@@ -48,6 +54,8 @@ export type Prepared = {
   route: Route;
   facts: Fact[];
   rules: RuleCheck[];
+  /** Missing on files prepared before the agents looked for them. */
+  gaps?: Gap[];
   openPoints: OpenPoint[];
   recommendation: Recommendation;
   brokerDraft: BrokerDraft;

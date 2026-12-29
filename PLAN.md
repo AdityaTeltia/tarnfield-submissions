@@ -174,7 +174,7 @@ Each slice works end to end and is deployed. No "backend first, interface later"
 | 0 | **De-risk.** Lyzr connection, accounts, test of highlighting exact words in a PDF | A real model reads one PDF and the right words light up on the live link | Tue night |
 | 1, done | **One file, all the way.** Delmar from email to decision to record, plain looking | A stranger can do it on the live link | Wed midday |
 | 2, done | **Gaps and the broker.** Draft request, person sends, reply arrives, affected checks rerun | Delmar goes from missing to ready, and shows what changed | Wed evening |
-| 3 | **Conflicts and appetite.** Cross-checks, versioned guide, "not covered" | Benning, Tolland and Lakefront behave as in section 7 | Wed night |
+| 3, done | **Conflicts and appetite.** Cross-checks, versioned guide, "not covered" | Benning, Tolland and Lakefront behave as in section 7 | Wed night |
 | 4 | **Decision and authority.** Limits, refer, disagree, stale-file stop | The server refuses an over-authority quote even without our interface | Thu morning |
 | 5 | **Record.** Compliance view, as-it-stood view, export | Compliance can answer "why?" without help | Thu midday |
 | 6 | **Daily use.** Queue, ownership, keyboard, policy system stand-in | An assistant and an underwriter can each clear several files | Thu afternoon |
@@ -227,7 +227,7 @@ All five questions to Dana are used.
 | Volumes | About 400 quoted, 100 won, 360 outside appetite. Declined and referred not known | Used in the return, with the gap stated |
 | What does audit ask for? | Files picked at random: what did you know, and why did you decide? Today that sits in free-text notes in the policy system | A structured record, and a "pick one at random" button for compliance |
 
-**Still assumed:** a senior underwriter may approve an exception to the guide up to $50m; the policy system accepts entries from other software; the guide is a written, versioned document (we wrote a sample).
+**Still assumed:** a senior underwriter may approve an exception to the guide up to $50m; anything the guide does not cover also goes to a senior, whatever its size; only the Chief Underwriting Officer changes the guide, and open files are checked again under the new version before anyone decides; a broker's reply can settle a disagreement between their own documents, but not overrule an insurer's claims report; the policy system accepts entries from other software; the guide is a written, versioned document (we wrote a sample).
 
 ## 15. Main risks
 

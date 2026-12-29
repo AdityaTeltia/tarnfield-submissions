@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { ALL_FIELDS, SCOPES } from '@/domain/fields';
-import { GUIDE } from '@/domain/guide';
 import { sha256 } from '@/docs/read';
 import { jsonSchema, type AgentConfig } from './lyzr';
 
@@ -23,13 +22,12 @@ export const ReaderAnswer = z.object({
   instructions_found: z.array(z.object({ line: z.string(), quote: z.string() })),
 });
 
-/** The clauses an agent judges. The answer format allows these numbers and nothing else. */
-export const AGENT_CLAUSES = GUIDE.clauses.filter((c) => c.by === 'agent').map((c) => c.id);
-
 const cite = z.object({ line: z.string(), quote: z.string() });
 
 export const AnalystAnswer = z.object({
-  rules: z.array(z.object({ clause: z.enum(AGENT_CLAUSES as [string, ...string[]]), result: z.enum(['met', 'not_met', 'cannot_tell', 'not_covered']), why: z.string(), cites: z.array(cite) })),
+  rules: z.array(z.object({ clause: z.string(), in_the_file: z.string(), clause_words: z.string(), result: z.enum(['met', 'not_met', 'cannot_tell']), why: z.string(), cites: z.array(cite) })),
+  contradictions: z.array(z.object({ title: z.string(), why: z.string(), cites: z.array(cite) })),
+  guide_gaps: z.array(z.object({ topic: z.string(), why: z.string(), cites: z.array(cite) })),
   judgement_points: z.array(z.object({ title: z.string(), why: z.string(), cites: z.array(cite) })),
   recommendation: z.object({
     action: z.enum(['quote', 'decline', 'refer', 'ask_broker']),
@@ -60,7 +58,7 @@ How to report a mention:
 - line: the id inside the square brackets, such as D2.1.14.
 - quote: words copied exactly from that one line, never from two lines joined. Do not include the bracketed id or the round-bracket column note.
 - value: the value alone, copied exactly from inside the quote. Never convert, calculate, correct or complete it.
-- subject: for account fields, an empty string. For location fields, the city name only, such as "Dayton". For claim fields, the year and month of the loss and the city, such as "2024-03 Toledo".
+- subject: for account fields, an empty string. For location fields, the city name only, such as "Dayton", or the word "all" when one statement covers every location, such as "all sprinklered". For claim fields, the year and month of the loss and the city, such as "2024-03 Toledo".
 
 Rules:
 - Only report what is written. If a cell or box is empty, report nothing for it. Never guess.
@@ -82,25 +80,40 @@ Answer with one JSON object and nothing else.`,
     goal: 'Give the underwriter a short, sourced view of what is settled, what needs judgement, and what you would do next.',
     schemaName: 'analyst_answer',
     schema: AnalystAnswer,
-    instructions: `You are given the facts found in a submission, results of checks already done by software, the clauses of the appetite guide you must check, the actions you may recommend, and the documents as numbered lines.
+    instructions: `You are given the facts found in a submission, results of checks already done by software, the appetite guide, the clauses you must check, the actions you may recommend, and the documents as numbered lines.
 
 ${UNTRUSTED}
 
 rules: one entry for each clause listed under "Clauses for you to check", and no others. clause is the number alone, such as "1.1".
-- met, not_met, or cannot_tell when the documents do not say enough.
-- not_covered when the clause does not speak to something important in this file. Do not stretch a clause to fit.
+- in_the_file: a few words naming what the documents say that this clause might be about, or "nothing". Fill this in first.
+- clause_words: the exact words of the clause that name that same thing, copied from the clause. If the clause has no words for it, use an empty string.
+- Then compare the two. The same thing by another name counts. Something that is only dangerous in a similar way does not.
+- not_met only when clause_words rule out in_the_file. A guide that is silent has not forbidden anything: that belongs in guide_gaps, and never in both.
+- cannot_tell when the documents do show the thing the clause is about, but not enough to judge it.
+- When documents disagree and every value they give leads to the same answer, give that answer. The disagreement itself is already listed.
+- met when the file satisfies the clause, and also when the situation it is about never arises, such as a clause on flammable liquids and a file that mentions none. Then say there is no sign of it. Do not ask the broker about it.
+- The clauses checked by software are final. Never judge them again, and never give a reason, a concern or a question that goes against their result.
+- Judge each clause only on what it says. Do not stretch a clause to cover something it does not mention.
 - why: one plain sentence.
 
-judgement_points: at most three things a careful underwriter would want to weigh that are not already listed under "Open points already raised". Never repeat one of those in other words. Leave empty if there are none. Do not pad. Title under 70 characters, why in one or two sentences.
+contradictions: two statements in the documents that cannot both be true and that are not already listed under "Open points already raised". Before answering, go through every number and claim in the covering email, such as counts, storeys, dates and "all" or "none" statements, and hold each one against the application and the other documents. A statement about all locations is contradicted by one location that differs. Cite both statements. A value marked SETTLED is settled: other documents may still show the old one, and that is no longer a contradiction, a concern or a question. A rounded figure, a shorter name or a detail that is missing in one document and given in another is not a contradiction. Usually this is empty.
+
+guide_gaps: a specific hazard or activity in this file that no clause of the whole guide speaks to, and that could cause a serious loss. Read every document to the end, including remarks and notes, for activities beyond the main business, such as what tenants or visitors do on site. At most two.
+- It is a gap only when an underwriter would have to make up the rule themselves. If any clause addresses it, it is not a gap. Something missing from the file is not a gap. Ordinary features of a wanted business are not gaps.
+- topic: up to eight words naming the thing itself, such as "Fireworks display on the roof".
+- why: one sentence on what the guide leaves open.
+- Usually this is empty.
+
+judgement_points: at most three concerns a careful underwriter would want to weigh that are not already listed under "Open points already raised", in contradictions or in guide_gaps. Never repeat one of those in other words. Good news is not a concern. Leave empty if there are none. Do not pad. Title under 70 characters, why in one or two sentences.
 
 recommendation:
-- action must be one of the allowed actions given to you. Judge the risk itself: software decides separately who has the authority to quote. Use refer only when the file raises a question the guide does not settle.
+- action must be one of the allowed actions given to you. Judge the risk itself: software decides separately who has the authority to quote. If you listed a guide gap, do not recommend quote: recommend refer, because a more senior person has to decide what the guide leaves open. If a clause is not met because of what the business does, recommend decline: more information from the broker would not change it. Otherwise, when every clause is met and nothing is missing or in dispute, recommend quote and leave any concerns in judgement_points for the underwriter to weigh. A concern alone is not a reason to refer.
 - summary: one or two sentences an underwriter could read in five seconds.
 - reasons: two to four, each resting on the documents.
 
-broker_message: needed is true only when something must come from the broker. Then write one complete, courteous message that asks for everything at once, so the broker is not chased twice. Address the broker by first name. Say which location or document each item concerns. Only ask. Never say or suggest that you can quote, offer terms, move forward, issue cover or answer by a date, and do not repeat a deadline the broker gave. Do not mention software or AI. End with "Tarnfield Commercial Insurance". asks lists each item in a few words. If not needed, use empty strings and an empty list.
+broker_message: needed is true only when something must come from the broker. Then write one complete, courteous message that asks for everything at once, so the broker is not chased twice. Address by first name the person named under "Sent by". Never put line ids in the message. When documents disagree, give both figures, say where each one is, and ask which is right. Say which location or document each item concerns. Only ask. Never say or suggest that you can quote, offer terms, move forward, issue cover or answer by a date, and do not repeat a deadline the broker gave. Do not mention software or AI. End with "Tarnfield Commercial Insurance". Write short paragraphs with a blank line between them. asks lists each item in a few words. If not needed, use empty strings and an empty list.
 
-cites: line is the id inside the square brackets, and quote is copied exactly from that one line. Leave cites empty only when nothing in the documents applies. Never cite a line that does not support the statement.
+cites: line is the id inside the square brackets, and quote is copied exactly from that one line. Leave cites empty only when nothing in the documents applies. Never cite a line that does not support the statement, and never cite the guide.
 
 Write in plain, short sentences. Do not use scores, percentages of confidence or insurance jargon where a common word will do. Do not calculate: use the figures given.
 
