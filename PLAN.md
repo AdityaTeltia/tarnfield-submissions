@@ -180,7 +180,7 @@ Each slice works end to end and is deployed. No "backend first, interface later"
 | 6, done | **Daily use.** Queue, ownership, keyboard, policy system stand-in | An assistant and an underwriter can each clear several files | Thu afternoon |
 | 7, built, test incomplete | **Trust.** Test set with known answers, planted instruction, failures, limits | Results published, including what it gets wrong. **Open:** the real run covered 8 of 10 files before the Lyzr credits ran out. Finish it with `pnpm accuracy missing` | Thu evening |
 | 8, done | **Finish.** Design pass, empty and error states, reset, test account | Freeze. The reset puts back saved answers from real agent runs, so it uses no Lyzr credits. Save them again with `pnpm demo:save` once the agents have prepared the samples afresh | Thu night |
-| 9 | **Present.** README, video, submit | Submitted | Fri before noon |
+| 9, started | **Present.** README, video, submit | Submitted. **Done:** live at tarnfield-submissions.vercel.app on a hosted database, README, video script rehearsed on a copy. **Open:** Lyzr key and credits on the live site, a signed-in check there, the recording, the form | Fri before noon |
 
 **If we fall behind, cut in this order:** queue extras, export formatting, separate workspaces, the two-broker case. **Never cut:** sources on facts, the human decision, the record, the live link, the video.
 

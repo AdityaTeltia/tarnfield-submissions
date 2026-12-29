@@ -10,7 +10,7 @@ Built for the Lyzr reimagination challenge. Tarnfield, its people, brokers and c
 
 You sign in once, then pick who you are. You can change person at any time.
 
-1. **Maya, assistant.** Open Delmar Print Works. Toledo has no year built, because no document gives one. Click any fact to see the words it came from. Choose "Ask the broker" to see the message the agents drafted. One sentence is held back because it sounds like a promise.
+1. **Maya, assistant.** Open Delmar Print Works. Toledo has no year built, because no document gives one. Click any fact to see the words it came from. Choose "Ask the broker" to see the message the agents drafted. Two sentences are flagged because they could read as a promise.
 2. **Tom, underwriter.** Quote Kessler Machine Shop. Then try to quote Delmar: at $18.4m it is above his $10m limit, so he can only refer it.
 3. **Ruth, senior underwriter.** Open Benning Hotels. The documents disagree on four things, shown side by side.
 4. **Helen, Chief Underwriting Officer.** Open Lakefront Self Storage. The guide says nothing about the batteries one tenant charges there, and the product says so instead of inventing a rule. Helen can add a clause.
