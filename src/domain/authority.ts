@@ -1,7 +1,7 @@
 import { possible } from './facts';
 import { fieldOf } from './fields';
 import { usdShort } from './normalize';
-import type { Fact, Gap, Outcome, Prepared, Role, Route, RuleCheck, User } from './types';
+import type { Differ, Fact, Gap, Outcome, Prepared, Role, Route, RuleCheck, User } from './types';
 
 /** From the client: an underwriter quotes up to $10m, a senior up to $50m, and the chief above that. */
 export const QUOTE_LIMIT = { underwriter: 10_000_000, senior: 50_000_000 } as const;
@@ -27,6 +27,33 @@ export function routeOf(facts: Fact[], rules: RuleCheck[], gaps: Gap[] = []): Ro
   for (const g of gaps) raise('senior', `The guide does not cover this: ${g.topic}.`);
   const unsettled = facts.filter((f) => f.state === 'conflict' && fieldOf(f.scope, f.field)?.required).map((f) => (f.subject ? `${f.subject}, ${f.label.toLowerCase()}` : f.label.toLowerCase()));
   return { role, because, ...(unsettled.length ? { unsettled } : {}) };
+}
+
+/** "Cannot tell" about the very words the guide is silent on is the gap again, not a second exception. */
+export const echoesGap = (r: RuleCheck, gaps: Gap[]) => {
+  const lines = new Set(gaps.flatMap((g) => g.evidence.map((e) => e.lineId)));
+  return r.by === 'agent' && r.result === 'cannot_tell' && r.evidence.length > 0 && r.evidence.every((e) => lines.has(e.lineId));
+};
+
+/** Everything a quote would let through that the guide does not. Whoever quotes has to accept these by name. */
+export const exceptionsOf = (p: Pick<Prepared, 'rules' | 'gaps'>): string[] => [
+  ...p.rules.filter((r) => r.result !== 'met' && !echoesGap(r, p.gaps ?? [])).map((r) => `Clause ${r.clause}, ${r.title.toLowerCase()}: ${r.result === 'not_met' ? 'not met' : 'could not be checked'}`),
+  ...(p.gaps ?? []).map((g) => `Not covered by the guide: ${g.topic}`),
+];
+
+/**
+ * Whether a decision goes the way the agents suggested. Referring a file you may not quote follows a suggestion to quote,
+ * and once a file is with someone who may quote it, a suggestion to refer has done its job.
+ */
+export const followsAdvice = (advice: Prepared['recommendation']['action'], outcome: Outcome, mayQuote: boolean) =>
+  advice === outcome || (advice === 'quote' && outcome === 'refer' && !mayQuote) || (advice === 'refer' && mayQuote);
+
+export const DIFFER_TEXT: Record<Differ, string> = { missed: 'They missed something in the file', misread: 'They read something wrong', weighed: 'I weigh the same facts differently', outside: 'I know something that is not in the file' };
+
+/** Why this person may not reopen a decided file, or null when they may. */
+export function mayNotReopen(user: User, decidedBy: { id: string; role: Role }): string | null {
+  if (user.id === decidedBy.id || (RANK[user.role] > 0 && RANK[user.role] > RANK[decidedBy.role])) return null;
+  return 'Only the person who decided this, or someone senior to them, can reopen it.';
 }
 
 /** Why this person may not take this decision, or null when they may. The server and the screen use the same function. */

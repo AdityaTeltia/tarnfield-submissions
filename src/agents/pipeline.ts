@@ -4,7 +4,7 @@ import { appendEvent } from '@/db/events';
 import { guideByVersion, guideInForce } from '@/db/guides';
 import { loadDocs, resultBefore, sameButForGuide, settlementsOf } from '@/db/queries';
 import { asPrompt, inQuote, verify, verifyOnce, verifyNear } from '@/docs/evidence';
-import { routeOf } from '@/domain/authority';
+import { echoesGap, routeOf } from '@/domain/authority';
 import { whatChanged } from '@/domain/changes';
 import { bigFireOrWater, codeOpenPoints, runCodeRules } from '@/domain/checks';
 import { buildFacts, sidesOf, type RawMention } from '@/domain/facts';
@@ -184,9 +184,7 @@ async function prepare(runId: string, submissionId: string, docs: Doc[], guide: 
   const gaps: Gap[] = answer.guide_gaps.slice(0, 2).map((g) => ({ topic: g.topic.replace(/[.\s]+$/, ''), why: g.why, evidence: cited(g.cites, 'guide gap') })).filter((g) => g.topic && g.evidence.length && !g.evidence.some((e) => broken.has(e.lineId)));
   const contradictions: OpenPoint[] = answer.contradictions.map((c, i) => ({ id: `x${i + 1}`, kind: 'conflict' as const, title: c.title, why: c.why, factKeys: [], evidence: cited(c.cites, c.title) }))
     .filter((c) => new Set(c.evidence.map((e) => e.lineId)).size > 1 && !oldNews(c.evidence.map((e) => ({ line: e.lineId, quote: e.quote }))) && !facts.some((f) => f.subject && aboutFact(c.title, f))).slice(0, 3);
-  // "Cannot tell" about the very words the guide is silent on is the gap again. The answer stays in the guide table.
-  const gapLines = new Set(gaps.flatMap((g) => g.evidence.map((e) => e.lineId)));
-  const echo = (r: RuleCheck) => r.by === 'agent' && r.result === 'cannot_tell' && r.evidence.length > 0 && r.evidence.every((e) => gapLines.has(e.lineId));
+  const echo = (r: RuleCheck) => echoesGap(r, gaps);
   // A clause that cannot be judged only because two documents disagree is listed once, as the disagreement. It still limits who may quote.
   const waitsOnConflict = (r: RuleCheck) => r.result === 'cannot_tell' && facts.some((f) => f.state === 'conflict' && new Set(f.mentions.filter((m) => r.evidence.some((e) => e.lineId === m.evidence.lineId)).map((m) => m.evidence.docId)).size > 1);
   const agentRulePoints: OpenPoint[] = agentRules.filter((r) => r.result !== 'met' && !echo(r) && !waitsOnConflict(r)).map(rulePoint);

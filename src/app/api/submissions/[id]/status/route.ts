@@ -1,10 +1,12 @@
 import { currentUser } from '@/app/session';
-import { getSubmission, latestRun, stepsOf } from '@/db/queries';
+import { guideInForce } from '@/db/guides';
+import { getSubmission, lastNews, latestRun, stepsOf } from '@/db/queries';
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!(await currentUser())) return Response.json({ error: 'Sign in first.' }, { status: 401 });
   const { id } = await params;
   const [s, run] = await Promise.all([getSubmission(id), latestRun(id)]);
   if (!s) return Response.json({ error: 'Not found.' }, { status: 404 });
-  return Response.json({ status: s.status, run: run && { status: run.status, error: run.error, steps: (await stepsOf(run.id)).map((x) => x.step) } });
+  const [guide, news] = await Promise.all([guideInForce(), lastNews(id)]);
+  return Response.json({ status: s.status, version: s.version, guide: guide.version, news, run: run && { id: run.id, status: run.status, error: run.error, steps: (await stepsOf(run.id)).map((x) => x.step) } });
 }

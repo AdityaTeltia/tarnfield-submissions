@@ -48,7 +48,7 @@ describe('from email to record', () => {
   it('lets an underwriter refer, then only a senior decide, and only once', async () => {
     const { decide, getUser, getSubmission } = await load();
     const tom = (await getUser('tom'))!, ruth = (await getUser('ruth'))!;
-    const d = { submissionId: id, runId, version: 1, outcome: 'refer' as const, reason: 'Above my authority, and Toledo has no year built.', reliedOn: ['location.toledo.year_built'] };
+    const d = { submissionId: id, runId, version: 1, outcome: 'refer' as const, reason: 'Above my authority, and Toledo has no year built.', reliedOn: ['location.toledo.year_built'], differ: 'weighed' as const };
     await decide(tom, d);
     expect(await getSubmission(id)).toMatchObject({ status: 'referred', referred_to: 'senior' });
     await expect(decide(tom, { ...d, outcome: 'decline' })).rejects.toThrow('has been referred');

@@ -82,6 +82,17 @@ create trigger events_no_change before update or delete on events for each row e
 drop trigger if exists events_no_truncate on events;
 create trigger events_no_truncate before truncate on events for each statement execute function events_are_append_only();
 
+-- The last line of defence: whatever the code above it does, only a person who may decide can be behind a decision.
+create or replace function only_people_decide() returns trigger language plpgsql as $$
+begin
+  if new.type = 'decision' and not exists (select 1 from users where id = new.actor and role in ('underwriter','senior','chief')) then
+    raise exception 'A decision must come from an underwriter, not from %', new.actor;
+  end if;
+  return new;
+end $$;
+drop trigger if exists events_people_decide on events;
+create trigger events_people_decide before insert on events for each row execute function only_people_decide();
+
 -- Letters to and from the broker. The record keeps its own copy of each in events.
 create table if not exists messages (
   id text primary key,

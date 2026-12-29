@@ -41,6 +41,8 @@ export type RuleCheck = { clause: string; title: string; by: 'code' | 'agent'; r
 export type OpenPoint = { id: string; title: string; why: string; kind: 'missing' | 'conflict' | 'rule' | 'gap' | 'judgement'; factKeys: string[]; evidence: Evidence[] };
 
 export type Outcome = 'quote' | 'decline' | 'refer';
+/** Why a person did not do what the agents suggested. */
+export type Differ = 'missed' | 'misread' | 'weighed' | 'outside';
 export type Recommendation = { action: Outcome | 'ask_broker'; summary: string; reasons: { text: string; evidence: Evidence[] }[] };
 export type BrokerDraft = { subject: string; body: string; asks: string[] } | null;
 

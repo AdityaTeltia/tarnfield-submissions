@@ -9,7 +9,7 @@ import { askBroker, mayNotWrite, receiveReply } from '@/domain/broker';
 import { sampleReply } from '@/domain/demo';
 import { applyGuide, publishClause } from '@/domain/guides';
 import { settle } from '@/domain/settle';
-import { decide, Refused } from '@/domain/decide';
+import { decide, Refused, reopen } from '@/domain/decide';
 import { requireUser, signIn, signOut } from './session';
 
 export async function chooseSeat(form: FormData) {
@@ -20,7 +20,7 @@ export async function chooseSeat(form: FormData) {
 }
 export async function leaveSeat() { await signOut(); redirect('/sign-in'); }
 
-const Input = z.object({ submissionId: z.string(), runId: z.string(), version: z.number().int(), outcome: z.enum(['quote', 'decline', 'refer']), reason: z.string().max(2000), reliedOn: z.array(z.string()).max(100) });
+const Input = z.object({ submissionId: z.string(), runId: z.string(), version: z.number().int(), outcome: z.enum(['quote', 'decline', 'refer']), reason: z.string().max(2000), reliedOn: z.array(z.string()).max(100), differ: z.enum(['missed', 'misread', 'weighed', 'outside']).nullable(), exceptionsAccepted: z.boolean() });
 
 export async function decideAction(raw: unknown): Promise<{ error: string } | { ok: true }> {
   const user = await requireUser();
@@ -32,6 +32,19 @@ export async function decideAction(raw: unknown): Promise<{ error: string } | { 
     return { error: 'The decision was not saved. Try again.' };
   }
   revalidatePath('/'); revalidatePath(`/s/${input.data.submissionId}`);
+  return { ok: true };
+}
+
+export async function reopenAction(submissionId: string, reason: string): Promise<{ error: string } | { ok: true }> {
+  const user = await requireUser(), id = String(submissionId);
+  let mustRead = false;
+  try { ({ mustRead } = await reopen(user, { submissionId: id, reason: String(reason).slice(0, 2000) })); } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    console.error(e);
+    return { error: 'The file was not reopened. Try again.' };
+  }
+  if (mustRead) return checkAgain(id);
+  revalidatePath('/'); revalidatePath(`/s/${id}`);
   return { ok: true };
 }
 
