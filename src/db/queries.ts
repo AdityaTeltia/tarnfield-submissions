@@ -11,9 +11,8 @@ export const getUser = async (id: string) => { const [r] = await sql`select * fr
 export const loadDocs = async (submissionId: string): Promise<Doc[]> =>
   (await sql`select id, ordinal, name, format, pages, version from documents where submission_id = ${submissionId} order by ordinal`) as unknown as Doc[];
 
-export type Submission = { id: string; insured: string; broker: string; broker_email: string; subject: string; received_at: Date; version: number; status: string; referred_to: 'senior' | 'chief' | null };
-export const listSubmissions = async () => (await sql`select id, insured, broker, broker_email, subject, received_at, version, status, referred_to from submissions order by received_at`) as unknown as Submission[];
-export const getSubmission = async (id: string) => ((await sql`select id, insured, broker, broker_email, subject, received_at, version, status, referred_to from submissions where id = ${id}`)[0] as unknown as Submission) ?? null;
+export type Submission = { id: string; insured: string; broker: string; broker_email: string; subject: string; received_at: Date; version: number; status: string; referred_to: 'senior' | 'chief' | null; owner: string | null };
+export const getSubmission = async (id: string) => ((await sql`select id, insured, broker, broker_email, subject, received_at, version, status, referred_to, owner from submissions where id = ${id}`)[0] as unknown as Submission) ?? null;
 
 export type Run = { id: string; submission_version: number; status: 'running' | 'done' | 'failed'; error: string | null; result: Prepared | null; guide_version: string; started_at: Date; finished_at: Date | null };
 export const latestRun = async (submissionId: string) => ((await sql`select * from runs where submission_id = ${submissionId} order by started_at desc limit 1`)[0] as unknown as Run) ?? null;

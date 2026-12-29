@@ -1,0 +1,12 @@
+{
+  "from": "Owen Hart",
+  "address": "ohart@orchardrisk.example",
+  "broker": "Orchard Risk",
+  "subject": "New submission: Kessler Machine Shop",
+  "receivedAt": "2026-12-29T09:15:00Z",
+  "attachments": [
+    "Kessler application.pdf",
+    "Northfield Mutual loss run.pdf"
+  ],
+  "body": "Good morning,\n\nKessler Machine Shop is a precision machine shop in Rockford, Illinois. One building and a clean record. The owner is easy to deal with and the shop is very tidy.\n\nCover is wanted from February 1, 2027. Total insured value is $5.4m.\n\nOwen Hart\nOrchard Risk"
+}

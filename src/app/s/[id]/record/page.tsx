@@ -6,7 +6,12 @@ import { listUsers } from '@/db/queries';
 import { DIFFER_TEXT, ROLE_NAME } from '@/domain/authority';
 import { sidesOf } from '@/domain/facts';
 import { recordOf, type Decision } from '@/domain/record';
-import type { Evidence, Fact } from '@/domain/types';
+import type { Evidence, Fact, User } from '@/domain/types';
+import { mayNotWrite } from '@/domain/broker';
+import { policyStateOf } from '@/domain/policy';
+import { nextFor } from '@/domain/queue';
+import { Next } from '@/ui/Keys';
+import { PolicyLine } from '@/ui/Owner';
 import { Print } from '@/ui/Print';
 import { STATE_TEXT } from '@/ui/words';
 import { when } from '@/ui/time';
@@ -21,12 +26,12 @@ const REC: Record<string, string> = { quote: 'Quote', decline: 'Decline', refer:
 const lower = (s: string) => s.toLowerCase();
 
 export default async function Record({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ at?: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params, at = Number((await searchParams).at) || undefined;
-  const [r, users] = await Promise.all([recordOf(id, at), listUsers()]);
+  const [r, users, next, policy] = await Promise.all([recordOf(id, at), listUsers(), nextFor(user, id), policyStateOf(id)]);
   if (!r) notFound();
   const { s, events, decision: d, result: p, docs, past } = r;
-  const nameOf = (a: string) => (a === 'agents' ? 'Agents' : a.startsWith('broker:') ? s.broker : users.find((u) => u.id === a)?.name ?? a);
+  const nameOf = (a: string) => (a === 'agents' ? 'Agents' : a === 'policy-system' ? 'Policy system' : a.startsWith('broker:') ? s.broker : users.find((u) => u.id === a)?.name ?? a);
   const verdict = d && `${d.by.name}, ${lower(ROLE_NAME[d.by.role])}, ${DID[d.outcome]}${d.outcome === 'refer' ? ` this file to the ${lower(ROLE_NAME[d.referredTo!])}` : d.outcome === 'decline' ? ' this file' : ''} on ${when(r.decidedAt!)}.`;
   /** Where a value was found, and the words that say it. */
   const source = (e: Evidence, f: Fact) => {
@@ -40,6 +45,8 @@ export default async function Record({ params, searchParams }: { params: Promise
       {past && <p className="past"><b>This is the file as it stood on {when(r.moment.at)}</b>, right after entry {r.seq} of {r.total}. Nothing that came later is shown. <Link href={`/s/${id}/record`}>See the latest</Link></p>}
       <h1>{s.insured}</h1>
       <p className="verdict">{r.reopened ? `${nameOf(r.reopened.actor)} reopened this file on ${when(r.reopened.at)}. Before that, ${verdict}` : verdict ?? 'No decision had been made on this file.'}</p>
+      {!past && policy && <PolicyLine id={id} state={policy} may={!mayNotWrite(user)} />}
+      {!past && user.role !== 'compliance' && <p className="onward"><Next file={next} big /></p>}
       <dl>
         {d && <><dt>Why</dt><dd className="reason">{d.reason}</dd>
           <dt>What drove it</dt><dd><ul>{d.reliedOn.points.map((x) => <li key={x.title}>{x.title}</li>)}{d.reliedOn.facts.map((f) => <li key={f.key}>{f.subject ? `${f.subject}, ${lower(f.label)}` : f.label}: {f.value ?? lower(STATE_TEXT[f.state])}</li>)}</ul></dd></>}
@@ -58,7 +65,7 @@ export default async function Record({ params, searchParams }: { params: Promise
       <h2>Documents</h2>
       <table><thead><tr><th>Name</th><th>Fingerprint (SHA-256)</th></tr></thead><tbody>{docs.map((x) => <tr key={x.sha256}><td>{x.id ? <a href={`/api/docs/${x.id}`}>{x.name}</a> : x.name}{x.late && <small>Arrived after the decision</small>}</td><td className="hash">{x.sha256}</td></tr>)}</tbody></table>
       <h2>What happened</h2>
-      <ol className="events">{events.map((e) => <li key={e.seq}><time>{when(e.at)}</time><b>{nameOf(e.actor)}</b><span>{say(e)}</span>
+      <ol className="events">{events.map((e) => <li key={e.seq}><time>{when(e.at)}</time><b>{nameOf(e.actor)}</b><span>{say(e, users)}</span>
         {(e.type === 'asked_broker' || e.type === 'broker_replied') && <details><summary>Read the message</summary><b>{e.payload.subject as string}</b><pre>{e.payload.body as string}</pre></details>}
         {e.type === 'prepared' && <small>{[...new Map((e.payload as PreparedEvent).agents.map((a) => [a.key, a])).values()].map((a) => `${a.key === 'reader' ? 'Reader' : 'Analyst'}: ${a.model}, instructions ${a.version}`).join('. ')}</small>}
         {e.seq !== r.seq && <Link className="then" href={`/s/${id}/record?at=${e.seq}`}>The file at this point</Link>}
@@ -69,7 +76,7 @@ export default async function Record({ params, searchParams }: { params: Promise
   );
 }
 
-function say(e: EventRow): string {
+function say(e: EventRow, users: User[]): string {
   switch (e.type) {
     case 'received': { const n = (e.payload.documents as unknown[]).length - 1; return `Sent the submission with ${n} attachment${n === 1 ? '' : 's'}.`; }
     case 'prepared': { const p = e.payload as PreparedEvent; return `Read the file and found ${p.factsFound} facts. ${p.rejected ? `${p.rejected} statement${p.rejected > 1 ? 's were' : ' was'} dropped because the words could not be found. ` : ''}${p.changes?.length ? `Changed: ${p.changes.map((c) => `${c.what}, ${c.was} to ${c.now}`).join('; ')}. ` : ''}Recommended: ${lower(REC[p.recommendation.action])}.`; }
@@ -79,6 +86,8 @@ function say(e: EventRow): string {
     case 'guide_applied': { const x = e.payload as { from: string; to: string }; return `Had the file checked against guide version ${x.to}, instead of ${x.from}.`; }
     case 'asked_broker': { const x = e.payload as { edited: boolean; drafted: unknown; promisesAccepted: string[] }; return `Wrote to the broker. ${!x.drafted ? 'The agents had not drafted anything.' : x.edited ? 'The agents’ draft was changed first.' : 'The agents’ draft was sent as written.'}${x.promisesAccepted.length ? ` Confirmed wording that could read as a promise: “${x.promisesAccepted.join(' ')}”` : ''}`; }
     case 'broker_replied': { const x = e.payload as { documents: { name: string }[]; afterDecision: boolean }; return `Replied with ${x.documents.map((d) => d.name).join(' and ')}.${x.afterDecision ? ' This came after the decision, which was not reopened.' : ''}`; }
+    case 'assigned': { const x = e.payload as { to: string | null; from: string | null }; const by = users.find((u) => u.id === e.actor)?.name; return !x.to ? 'Put the file back for anyone to take.' : x.to === by ? `Took the file${x.from ? ` over from ${x.from}` : ''}.` : `Gave the file to ${x.to}.`; }
+    case 'entered': { const x = e.payload as { ref: string; status: string; values: number }; return `Entered it as ${x.ref}, ${lower(x.status)}, with ${x.values} values.`; }
     default: return e.type;
   }
 }

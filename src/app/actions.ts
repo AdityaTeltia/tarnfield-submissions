@@ -8,6 +8,9 @@ import { getSubmission, getUser } from '@/db/queries';
 import { askBroker, mayNotWrite, receiveReply } from '@/domain/broker';
 import { sampleReply } from '@/domain/demo';
 import { applyGuide, publishClause } from '@/domain/guides';
+import { assign } from '@/domain/assign';
+import { flushPolicy } from '@/domain/policy';
+import { setOffline } from '@/domain/policy-stand-in';
 import { randomRecord } from '@/domain/record';
 import { settle } from '@/domain/settle';
 import { decide, Refused, reopen } from '@/domain/decide';
@@ -35,6 +38,7 @@ export async function decideAction(raw: unknown): Promise<{ error: string } | { 
     console.error(e);
     return { error: 'The decision was not saved. Try again.' };
   }
+  after(() => flushPolicy({ only: input.data.submissionId }));
   revalidatePath('/'); revalidatePath(`/s/${input.data.submissionId}`);
   return { ok: true };
 }
@@ -47,6 +51,7 @@ export async function reopenAction(submissionId: string, reason: string): Promis
     console.error(e);
     return { error: 'The file was not reopened. Try again.' };
   }
+  after(() => flushPolicy({ only: id }));
   if (mustRead) return checkAgain(id);
   revalidatePath('/'); revalidatePath(`/s/${id}`);
   return { ok: true };
@@ -112,6 +117,30 @@ export async function publishClauseAction(raw: unknown): Promise<{ error: string
   }
   revalidatePath('/', 'layout');
   return { ok: true };
+}
+
+export async function assignAction(submissionId: string, to: string | null, from: string | null): Promise<{ error: string } | { ok: true }> {
+  const user = await requireUser(), id = String(submissionId);
+  const person = to === null ? null : await getUser(String(to));
+  if (to !== null && !person) return { error: 'That person was not found.' };
+  try { await assign(user, { submissionId: id, to: person, from }); } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    console.error(e);
+    return { error: 'That was not saved. Try again.' };
+  }
+  revalidatePath('/'); revalidatePath(`/s/${id}`);
+  return { ok: true };
+}
+
+export async function sendAgain(submissionId: string | null) {
+  await requireUser(); await flushPolicy({ now: true, only: submissionId ?? undefined });
+  revalidatePath('/', 'layout');
+}
+/** Demonstration only: takes the stand-in policy system down, or brings it back and sends what was waiting. */
+export async function switchPolicySystem(form: FormData) {
+  await requireUser(); const off = form.get('offline') === 'yes';
+  await setOffline(off); if (!off) await flushPolicy({ now: true });
+  revalidatePath('/', 'layout');
 }
 
 /** Demonstration only: files the sample broker's reply, then has the agents read it. */

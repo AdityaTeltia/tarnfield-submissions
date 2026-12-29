@@ -1,0 +1,12 @@
+{
+  "from": "Nadia Brandt",
+  "address": "nbrandt@westmereins.example",
+  "broker": "Westmere Insurance",
+  "subject": "Submission: Quayle Precision Parts",
+  "receivedAt": "2026-12-29T07:50:00Z",
+  "attachments": [
+    "Quayle application.pdf",
+    "Harbor States loss run.pdf"
+  ],
+  "body": "Hello,\n\nPlease quote Quayle Precision Parts, a machine shop in Toledo, Ohio, from February 20, 2027. Total insured value is $6.2m.\n\nThere was one fire in 2024. The electrical room was rebuilt and the whole building was rewired afterwards.\n\nNadia Brandt\nWestmere Insurance"
+}

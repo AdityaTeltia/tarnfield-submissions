@@ -177,7 +177,7 @@ Each slice works end to end and is deployed. No "backend first, interface later"
 | 3, done | **Conflicts and appetite.** Cross-checks, versioned guide, "not covered" | Benning, Tolland and Lakefront behave as in section 7 | Wed night |
 | 4, done | **Decision and authority.** Limits, refer, disagree, stale-file stop | The server refuses an over-authority quote even without our interface | Thu morning |
 | 5, done | **Record.** Compliance view, as-it-stood view, export | Compliance can answer "why?" without help | Thu midday |
-| 6 | **Daily use.** Queue, ownership, keyboard, policy system stand-in | An assistant and an underwriter can each clear several files | Thu afternoon |
+| 6, done | **Daily use.** Queue, ownership, keyboard, policy system stand-in | An assistant and an underwriter can each clear several files | Thu afternoon |
 | 7 | **Trust.** Test set with known answers, planted instruction, failures, limits | Results published, including what it gets wrong | Thu evening |
 | 8 | **Finish.** Design pass, empty and error states, reset, test account | Freeze | Thu night |
 | 9 | **Present.** README, video, submit | Submitted | Fri before noon |

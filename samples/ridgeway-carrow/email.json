@@ -1,0 +1,12 @@
+{
+  "from": "Luis Ferrante",
+  "address": "lferrante@carrowpartners.example",
+  "broker": "Carrow Partners",
+  "subject": "Submission: Ridgeway Foods",
+  "receivedAt": "2026-12-28T17:20:00Z",
+  "attachments": [
+    "Ridgeway application.pdf",
+    "Conestoga Mutual loss run.pdf"
+  ],
+  "body": "Hello,\n\nRidgeway Foods bakes and packs crackers and snack mixes in Lancaster, Pennsylvania. Total insured value is $9.2m and there are no claims.\n\nCover from February 15, 2027, please.\n\nLuis Ferrante\nCarrow Partners"
+}

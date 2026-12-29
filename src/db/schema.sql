@@ -132,3 +132,31 @@ create table if not exists settlements (
   reason text not null,
   primary key (submission_id, fact_key, version)
 );
+
+-- Who is working on a file. It tells colleagues, and stops nobody.
+alter table submissions add column if not exists owner text references users(id);
+
+-- Entries on their way to the policy system. Written together with the decision, so neither can exist without the other.
+create table if not exists policy_outbox (
+  submission_id text not null references submissions(id),
+  seq int not null, -- the entry in the record that this comes from
+  body jsonb not null,
+  attempts int not null default 0,
+  next_try timestamptz not null default now(),
+  problem text,
+  sent_at timestamptz,
+  ref text,
+  primary key (submission_id, seq)
+);
+create index if not exists policy_outbox_waiting on policy_outbox (next_try) where sent_at is null;
+
+-- STAND-IN for Tarnfield's own policy system. Our code reaches these two tables only through domain/policy-stand-in.ts.
+create table if not exists standin_policies (
+  number int generated always as identity (start with 48211),
+  their_ref text primary key,
+  revision int not null,
+  body jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create table if not exists standin_switch (only_row boolean primary key default true check (only_row), offline boolean not null default false);
+insert into standin_switch default values on conflict do nothing;

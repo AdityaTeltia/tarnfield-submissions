@@ -1,0 +1,13 @@
+{
+  "from": "Karen Voss",
+  "address": "kvoss@haldenbrokerage.example",
+  "broker": "Halden Brokerage",
+  "subject": "New submission: Orrin Cold Storage",
+  "receivedAt": "2026-12-28T12:30:00Z",
+  "attachments": [
+    "Orrin application.pdf",
+    "Orrin locations.xlsx",
+    "Lakeland Casualty loss run.pdf"
+  ],
+  "body": "Hello,\n\nOrrin Cold Storage runs four refrigerated warehouses in Wisconsin and Illinois for food distributors. All four are sprinklered.\n\nTotal insured value is $61.8m, and they need property and general liability from March 1, 2027. One small claim in five years.\n\nKaren Voss\nHalden Brokerage"
+}

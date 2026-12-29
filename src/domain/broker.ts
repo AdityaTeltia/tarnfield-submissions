@@ -31,7 +31,7 @@ export async function askBroker(user: User, a: AskInput) {
     const draft = (run.result as Prepared).brokerDraft;
     const asks = draft?.asks ?? [];
     await tx`insert into messages (id, submission_id, direction, subject, body, asks, sent_by) values (${`msg_${randomUUID().slice(0, 12)}`}, ${a.submissionId}, 'out', ${subject}, ${body}, ${tx.json(asks)}, ${user.id})`;
-    await tx`update submissions set status = 'waiting_broker' where id = ${a.submissionId}`;
+    await tx`update submissions set status = 'waiting_broker', owner = coalesce(owner, ${user.id}) where id = ${a.submissionId}`;
     await appendEvent(tx, a.submissionId, user.id, 'asked_broker', {
       to: s.broker_email, subject, body, asks, runId: run.id, version: s.version, by: { id: user.id, name: user.name, role: user.role },
       drafted: draft ? { subject: draft.subject, body: draft.body } : null, edited: !!draft && (draft.subject.trim() !== subject || draft.body.trim() !== body),

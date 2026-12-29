@@ -2,6 +2,7 @@ import { sql } from '@/db';
 import { appendEvent } from '@/db/events';
 import { guideByVersion, guideInForce } from '@/db/guides';
 import { blocked, DIFFER_TEXT, exceptionsOf, followsAdvice, mayNotReopen, referTo } from './authority';
+import { entryOf, queueEntry } from './policy';
 import { resultHash } from './record';
 import type { Differ, Outcome, Prepared, Role, User } from './types';
 
@@ -12,7 +13,7 @@ export type DecisionInput = { submissionId: string; runId: string; version: numb
 export async function decide(user: User, d: DecisionInput) {
   const reason = d.reason.trim();
   return sql.begin(async (tx) => {
-    const [s] = await tx`select version, status, referred_to from submissions where id = ${d.submissionId} for update`;
+    const [s] = await tx`select version, status, referred_to, insured, broker from submissions where id = ${d.submissionId} for update`;
     if (!s) throw new Refused('This file does not exist.');
     if (s.status === 'decided') throw new Refused('This file has already been decided. Open the record to see by whom.');
     if (s.status === 'preparing') throw new Refused('The file is still being prepared.');
@@ -39,7 +40,9 @@ export async function decide(user: User, d: DecisionInput) {
       reliedOn: { facts: facts.map((f) => ({ key: f.key, label: f.label, subject: f.subject, state: f.state, value: f.value })), points: points.map((o) => ({ id: o.id, title: o.title })) },
       openPoints: p.openPoints.map((o) => o.title), documents: docs.map((x) => ({ name: x.name, sha256: x.sha256 })),
     });
-    await tx`update submissions set status = ${to ? 'referred' : 'decided'}, referred_to = ${to} where id = ${d.submissionId}`;
+    await queueEntry(tx, d.submissionId, seq, entryOf({ insured: s.insured, broker: s.broker }, p, d.outcome, user, seq));
+    // A referred file belongs to nobody until someone at that level takes it.
+    await tx`update submissions set status = ${to ? 'referred' : 'decided'}, referred_to = ${to}, owner = ${to ? null : user.id} where id = ${d.submissionId}`;
     return { hash, seq };
   });
 }
@@ -51,7 +54,7 @@ export async function decide(user: User, d: DecisionInput) {
 export async function reopen(user: User, a: { submissionId: string; reason: string }): Promise<{ mustRead: boolean }> {
   const reason = a.reason.trim();
   return sql.begin(async (tx) => {
-    const [s] = await tx`select version, status from submissions where id = ${a.submissionId} for update`;
+    const [s] = await tx`select version, status, insured, broker from submissions where id = ${a.submissionId} for update`;
     if (!s) throw new Refused('This file does not exist.');
     if (s.status !== 'decided') throw new Refused('This file is already open.');
     const [last] = await tx`select seq, payload from events where submission_id = ${a.submissionId} and type = 'decision' order by seq desc limit 1`;
@@ -63,9 +66,10 @@ export async function reopen(user: User, a: { submissionId: string; reason: stri
     const [late] = await tx`select 1 from documents where submission_id = ${a.submissionId} and version > ${s.version} limit 1`;
     const level = by.role === 'senior' || by.role === 'chief' ? by.role : null, version = s.version + (late ? 1 : 0);
     const [run] = await tx`select result from runs where submission_id = ${a.submissionId} and submission_version = ${s.version} and status = 'done' order by started_at desc limit 1`;
-    const open = (run.result as Prepared).openPoints.some((p) => p.kind !== 'judgement');
-    await tx`update submissions set version = ${version}, referred_to = ${level}, status = ${late ? 'new' : level ? 'referred' : open ? 'needs_checking' : 'ready'} where id = ${a.submissionId}`;
-    await appendEvent(tx, a.submissionId, user.id, 'reopened', { reason, decision: last.seq, version, mustRead: !!late, by: { id: user.id, name: user.name, role: user.role } });
+    const p = run.result as Prepared, open = p.openPoints.some((p) => p.kind !== 'judgement');
+    await tx`update submissions set version = ${version}, referred_to = ${level}, owner = ${user.id}, status = ${late ? 'new' : level ? 'referred' : open ? 'needs_checking' : 'ready'} where id = ${a.submissionId}`;
+    const { seq } = await appendEvent(tx, a.submissionId, user.id, 'reopened', { reason, decision: last.seq, version, mustRead: !!late, by: { id: user.id, name: user.name, role: user.role } });
+    await queueEntry(tx, a.submissionId, seq, entryOf({ insured: s.insured, broker: s.broker }, p, 'open', user, seq));
     return { mustRead: !!late };
   });
 }
